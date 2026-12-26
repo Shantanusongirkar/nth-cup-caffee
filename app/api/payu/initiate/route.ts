@@ -206,7 +206,10 @@ export async function POST(request: Request) {
     );
     const firstname = sanitizePayuField(order.customer.name, 60);
     const email = sanitizePayuField(customerEmail, 100);
-    const phone = sanitizePayuField(customerPhone, 30);
+    const phone =
+      phoneDigits.length === 12 && phoneDigits.startsWith("91")
+        ? phoneDigits.slice(2)
+        : phoneDigits.slice(0, 15);
     const surl = `${config.appUrl}/api/payu/success`;
     const furl = `${config.appUrl}/api/payu/failure`;
 
