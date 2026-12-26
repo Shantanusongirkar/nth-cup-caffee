@@ -44,7 +44,13 @@ export function generateWhatsAppMessageFromOrder(order: ServerOrder): string {
   }
   lines.push(`*Total Amount: ${formatPaiseToRupees(order.totalInPaise)}*`);
   lines.push(
-    `*Payment:* ${order.paymentStatus === "PAID" ? "Paid via UPI ✅" : "Pay at counter"}`
+    `*Payment:* ${
+      order.paymentStatus === "PAID"
+        ? order.paymentMethod === "PAYU"
+          ? "Paid via PayU ✅"
+          : "Paid via UPI ✅"
+        : "Pay at counter"
+    }`
   );
   lines.push("");
 

@@ -83,6 +83,8 @@ model Order {
   razorpayOrderId   String?
   razorpayPaymentId String?
   razorpayQrId      String?   @unique
+  payuTxnId         String?   @unique
+  payuPaymentId     String?
   qrExpiresAt       DateTime?
   qrIssueCount      Int       @default(0)
   tableNumber       String?
@@ -157,6 +159,7 @@ enum PaymentMethod {
   UPI
   CARD
   CASH
+  PAYU
 }
 
 enum OrderNotificationChannel {

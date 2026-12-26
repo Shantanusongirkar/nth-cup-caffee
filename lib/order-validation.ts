@@ -6,7 +6,7 @@ export interface CreateOrderInput {
   items: Array<{ productSku: string; quantity: number }>;
   tableNumber?: string;
   notes?: string;
-  paymentMethod: "UPI" | "CARD" | "CASH";
+  paymentMethod: "UPI" | "CARD" | "CASH" | "PAYU";
 }
 
 type ValidationResult =
@@ -53,7 +53,7 @@ function optionalString(value: unknown, field: string, errors: string[], maxLeng
   return trimmed || undefined;
 }
 
-const VALID_PAYMENT_METHODS = ["UPI", "CARD", "CASH"] as const;
+const VALID_PAYMENT_METHODS = ["UPI", "CARD", "CASH", "PAYU"] as const;
 type PaymentMethodInput = (typeof VALID_PAYMENT_METHODS)[number];
 
 function parsePaymentMethod(value: unknown): PaymentMethodInput {

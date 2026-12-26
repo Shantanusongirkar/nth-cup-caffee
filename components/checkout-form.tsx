@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useCartStore } from '@/store/cart-store';
 import { buildWhatsAppUrlFromOrder } from '@/utils/whatsapp';
 import { ServerOrder } from '@/types';
@@ -25,10 +25,22 @@ interface OrderApiResponse {
   details?: string[];
 }
 
+interface PayuInitiateResponse {
+  order?: ServerOrder;
+  payu?: {
+    actionUrl: string;
+    fields: Record<string, string>;
+  };
+  error?: string;
+  message?: string;
+  details?: string[];
+}
+
 const CAFE_SLUG = 'nth-cup-demo';
 
 export function CheckoutForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const items = useCartStore((state) => state.items);
   const clearCart = useCartStore((state) => state.clearCart);
 
@@ -44,13 +56,30 @@ export function CheckoutForm() {
   const [email, setEmail] = React.useState('');
   const [specialInstructions, setSpecialInstructions] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [payuFailureNotice, setPayuFailureNotice] = React.useState<string | null>(null);
+  const handledPayuParamRef = React.useRef(false);
 
   const isValid = customerName.trim().length > 0 && items.length > 0;
-  type PaymentUIOption = 'UPI' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'CASH';
+  type PaymentUIOption = 'UPI' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'PAYU' | 'CASH';
 
   const [paymentOption, setPaymentOption] = React.useState<PaymentUIOption>('UPI');
 
-  function toBackendPaymentMethod(option: PaymentUIOption): 'UPI' | 'CARD' | 'CASH' {
+  React.useEffect(() => {
+    if (handledPayuParamRef.current) return;
+    const payuStatus = searchParams.get('payu');
+    if (payuStatus === 'failed' || payuStatus === 'error') {
+      handledPayuParamRef.current = true;
+      const msg =
+        'PayU payment was not completed. Your cart is still saved — you can retry or choose another payment method.';
+      setPayuFailureNotice(msg);
+      toast.error(msg, { duration: 5000 });
+      router.replace('/checkout');
+    }
+  }, [searchParams, router]);
+
+  function toBackendPaymentMethod(
+    option: PaymentUIOption
+  ): 'UPI' | 'CARD' | 'CASH' | 'PAYU' {
     if (option === 'DEBIT_CARD' || option === 'CREDIT_CARD') return 'CARD';
     return option;
   }
@@ -232,15 +261,96 @@ export function CheckoutForm() {
     [clearCart, router]
   );
 
+  function submitPayuForm(actionUrl: string, fields: Record<string, string>) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = actionUrl;
+    form.style.display = 'none';
+
+    for (const [name, value] of Object.entries(fields)) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = value;
+      form.appendChild(input);
+    }
+
+    document.body.appendChild(form);
+    form.submit();
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid || isSubmitting) return;
 
     setIsSubmitting(true);
+    setPayuFailureNotice(null);
 
     const method = toBackendPaymentMethod(paymentOption);
 
     try {
+      // PayU Hosted Checkout: calculate totals & sign on server, keep cart
+      // intact until /success confirms PAID, then POST form to PayU.
+      if (method === 'PAYU') {
+        const trimmedPhone = phoneNumber.trim();
+        const trimmedEmail = email.trim();
+        if (trimmedPhone.replace(/\D/g, '').length < 10 || !trimmedEmail) {
+          throw new Error(
+            'Please enter a valid 10-digit phone number and email address for PayU checkout.'
+          );
+        }
+
+        const payload = {
+          cafeSlug: CAFE_SLUG,
+          customer: {
+            name: customerName.trim(),
+            phone: trimmedPhone,
+            email: trimmedEmail,
+          },
+          items: items.map((cartItem) => ({
+            productSku: cartItem.item.id,
+            quantity: cartItem.quantity,
+          })),
+          tableNumber: tableNumber.trim() || undefined,
+          notes: specialInstructions.trim() || undefined,
+          paymentMethod: 'PAYU' as const,
+        };
+
+        const response = await fetch('/api/payu/initiate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const result = (await response.json().catch(() => null)) as PayuInitiateResponse | null;
+        if (!response.ok || !result?.order || !result.payu) {
+          const msg =
+            result?.details?.join(', ') ||
+            result?.message ||
+            'Unable to start PayU checkout. Please try again.';
+          throw new Error(msg);
+        }
+
+        const { url, message, isTruncated } = buildWhatsAppUrlFromOrder(result.order);
+        if (typeof window !== 'undefined' && result.payu.fields.txnid) {
+          sessionStorage.setItem(
+            `pendingPayuOrder_${result.payu.fields.txnid}`,
+            JSON.stringify({
+              serverOrder: result.order,
+              fullMessage: message,
+              isTruncated,
+              whatsappUrl: url,
+            })
+          );
+        }
+
+        submitPayuForm(result.payu.actionUrl, result.payu.fields);
+        return;
+      }
+
       // UPI stays embedded: create (or reuse) the order, then swap the form
       // card for the payment panel in place. OrderSummary stays visible.
       if (method === 'UPI') {
@@ -332,6 +442,11 @@ export function CheckoutForm() {
         />
       ) : (
         <form onSubmit={handleSubmit} className="space-y-6">
+          {payuFailureNotice && (
+            <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive font-medium">
+              {payuFailureNotice}
+            </div>
+          )}
           <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-4 shadow-sm">
             <h3 className="font-heading font-bold text-base text-foreground border-b border-border/40 pb-2.5 flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-primary" />
@@ -377,11 +492,17 @@ export function CheckoutForm() {
               <div className="space-y-1.5">
                 <Label htmlFor="phoneNumber" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-primary" />
-                  <span>Phone Number</span> <span className="text-muted-foreground font-normal text-[11px]">(Optional)</span>
+                  <span>Phone Number</span>{' '}
+                  {paymentOption === 'PAYU' ? (
+                    <span className="text-destructive">*</span>
+                  ) : (
+                    <span className="text-muted-foreground font-normal text-[11px]">(Optional)</span>
+                  )}
                 </Label>
                 <Input
                   id="phoneNumber"
                   type="tel"
+                  required={paymentOption === 'PAYU'}
                   disabled={isSubmitting}
                   placeholder="e.g. +91 98765 43210"
                   value={phoneNumber}
@@ -395,11 +516,17 @@ export function CheckoutForm() {
             <div className="space-y-1.5">
               <Label htmlFor="email" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-primary" />
-                <span>Email Address</span> <span className="text-muted-foreground font-normal text-[11px]">(Optional, for e-receipt)</span>
+                <span>Email Address</span>{' '}
+                {paymentOption === 'PAYU' ? (
+                  <span className="text-destructive">*</span>
+                ) : (
+                  <span className="text-muted-foreground font-normal text-[11px]">(Optional, for e-receipt)</span>
+                )}
               </Label>
               <Input
                 id="email"
                 type="email"
+                required={paymentOption === 'PAYU'}
                 disabled={isSubmitting}
                 placeholder="e.g. john@example.com"
                 value={email}
@@ -453,6 +580,7 @@ export function CheckoutForm() {
                   { id: 'UPI', label: 'UPI (Google Pay, PhonePe, Paytm)' },
                   { id: 'DEBIT_CARD', label: 'Debit Card' },
                   { id: 'CREDIT_CARD', label: 'Credit Card' },
+                  { id: 'PAYU', label: 'PayU Hosted Checkout (Cards, UPI, NetBanking)' },
                   { id: 'CASH', label: 'Cash on Table' },
                 ] as const
               ).map((option) => (
@@ -494,6 +622,11 @@ export function CheckoutForm() {
               <>
                 <Send className="w-5 h-5" />
                 <span>Pay ₹{cartTotal} with UPI</span>
+              </>
+            ) : paymentOption === 'PAYU' ? (
+              <>
+                <Send className="w-5 h-5" />
+                <span>Pay ₹{cartTotal} with PayU</span>
               </>
             ) : (
               <>

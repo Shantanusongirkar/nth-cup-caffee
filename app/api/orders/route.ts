@@ -183,7 +183,11 @@ export async function POST(request: Request) {
       orderId: null,
     };
 
-    if (order.paymentMethod !== "CASH" && isRazorpayConfigured() && order.totalInPaise > 0) {
+    if (
+      (order.paymentMethod === "UPI" || order.paymentMethod === "CARD") &&
+      isRazorpayConfigured() &&
+      order.totalInPaise > 0
+    ) {
       try {
         const receipt = formatOrderReference(order.id);
         const rzpOrder = await createRazorpayOrder({

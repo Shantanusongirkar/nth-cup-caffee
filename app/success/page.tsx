@@ -2,8 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ServerOrder } from '@/types';
 import { useMounted } from '@/hooks/use-mounted';
+import { useCartStore } from '@/store/cart-store';
 import { Button } from '@/components/ui/button';
 import {
   CheckCircle2,
@@ -17,9 +19,11 @@ import {
   FileText,
   Clock,
   Search,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { formatPaiseToRupees } from '@/utils/whatsapp';
+import { buildWhatsAppUrlFromOrder, formatPaiseToRupees } from '@/utils/whatsapp';
 
 interface StoredOrderSession {
   serverOrder: ServerOrder;
@@ -49,11 +53,97 @@ function getStoredOrderSession(): StoredOrderSession | null {
   }
 }
 
-export default function SuccessPage() {
+interface PayuStatusResponse {
+  status: string;
+  paymentStatus: string;
+  amountInPaise: number;
+}
+
+function getPaidLabel(paymentMethod?: ServerOrder['paymentMethod']): string {
+  if (paymentMethod === 'PAYU') return 'Paid via PayU';
+  if (paymentMethod === 'CARD') return 'Paid via Card';
+  return 'Paid via UPI';
+}
+
+function SuccessPageContent() {
+  const searchParams = useSearchParams();
+  const txnid = (searchParams.get('txnid') || '').trim();
+  const clearCart = useCartStore((state) => state.clearCart);
+
   const [copied, setCopied] = React.useState(false);
   const mounted = useMounted();
 
-  const sessionData = React.useSyncExternalStore(
+  const [payuCheckState, setPayuCheckState] = React.useState<
+    'idle' | 'loading' | 'paid' | 'unconfirmed'
+  >(txnid ? 'loading' : 'idle');
+  const [payuStatusData, setPayuStatusData] = React.useState<PayuStatusResponse | null>(null);
+  const [payuSessionOrder, setPayuSessionOrder] = React.useState<StoredOrderSession | null>(null);
+
+  React.useEffect(() => {
+    if (!txnid) return;
+    let cancelled = false;
+
+    async function verifyPayuStatus() {
+      setPayuCheckState('loading');
+      try {
+        const res = await fetch(`/api/payu/status?txnid=${encodeURIComponent(txnid)}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          if (!cancelled) setPayuCheckState('unconfirmed');
+          return;
+        }
+        const data = (await res.json()) as PayuStatusResponse;
+        if (cancelled) return;
+
+        setPayuStatusData(data);
+
+        if (data.paymentStatus === 'PAID') {
+          // Clear cart ONLY after the server confirms the order is PAID.
+          clearCart();
+
+          if (typeof window !== 'undefined') {
+            const pendingKey = `pendingPayuOrder_${txnid}`;
+            const rawPending = sessionStorage.getItem(pendingKey);
+            if (rawPending) {
+              try {
+                const parsed = JSON.parse(rawPending) as StoredOrderSession;
+                const paidOrder: ServerOrder = {
+                  ...parsed.serverOrder,
+                  paymentStatus: 'PAID',
+                  paymentMethod: 'PAYU',
+                };
+                const { url, message, isTruncated } = buildWhatsAppUrlFromOrder(paidOrder);
+                const updatedSession: StoredOrderSession = {
+                  serverOrder: paidOrder,
+                  fullMessage: message,
+                  isTruncated,
+                  whatsappUrl: url,
+                };
+                sessionStorage.setItem('latestOrder', JSON.stringify(updatedSession));
+                sessionStorage.removeItem(pendingKey);
+                setPayuSessionOrder(updatedSession);
+              } catch {
+                // Ignore malformed session cache
+              }
+            }
+          }
+          setPayuCheckState('paid');
+        } else {
+          setPayuCheckState('unconfirmed');
+        }
+      } catch {
+        if (!cancelled) setPayuCheckState('unconfirmed');
+      }
+    }
+
+    void verifyPayuStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [txnid, clearCart]);
+
+  const storedSessionData = React.useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener('storage', onStoreChange);
       return () => window.removeEventListener('storage', onStoreChange);
@@ -64,6 +154,46 @@ export default function SuccessPage() {
 
   if (!mounted) return null;
 
+  if (txnid) {
+    if (payuCheckState === 'loading') {
+      return (
+        <div className="max-w-2xl mx-auto py-16 text-center space-y-3">
+          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto" />
+          <p className="text-sm text-muted-foreground">Confirming your PayU payment with the server...</p>
+        </div>
+      );
+    }
+
+    if (payuCheckState === 'unconfirmed') {
+      return (
+        <div className="max-w-2xl mx-auto space-y-6 py-6 pb-16">
+          <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-destructive/15 text-destructive flex items-center justify-center mx-auto">
+              <AlertCircle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h1 className="font-heading font-bold text-xl text-foreground">
+                Payment Not Confirmed
+              </h1>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                We could not confirm a paid status for transaction <span className="font-mono">{txnid}</span>. Your cart has not been cleared.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <Link href="/checkout">
+                <Button className="rounded-full px-6">Return to Checkout</Button>
+              </Link>
+              <Link href="/track">
+                <Button variant="outline" className="rounded-full px-6">Track Order</Button>
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  const sessionData = txnid ? payuSessionOrder : storedSessionData;
   const order = sessionData?.serverOrder;
 
   const copyOrderText = () => {
@@ -156,7 +286,7 @@ export default function SuccessPage() {
                     : 'text-amber-600 dark:text-amber-400 font-semibold'
                 }
               >
-                Payment: {order.paymentStatus === 'PAID' ? 'Paid via UPI' : 'Pay at counter'}
+                Payment: {order.paymentStatus === 'PAID' ? getPaidLabel(order.paymentMethod) : 'Pay at counter'}
               </p>
             </div>
           </div>
@@ -211,7 +341,7 @@ export default function SuccessPage() {
             <div className="flex justify-between items-center text-sm font-bold text-foreground pt-2 border-t border-border/30">
               <span className="font-heading">
                 {order.paymentStatus === 'PAID'
-                  ? 'Total Amount (Paid via UPI)'
+                  ? `Total Amount (${getPaidLabel(order.paymentMethod)})`
                   : 'Total Amount (Pay at counter)'}
               </span>
               <span className="font-extrabold text-lg text-primary">
@@ -288,6 +418,33 @@ export default function SuccessPage() {
             </Link>
           </div>
         </div>
+      ) : txnid && payuStatusData ? (
+        <div className="rounded-2xl border border-border bg-card p-6 space-y-4 shadow-sm text-center">
+          <div className="space-y-1">
+            <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
+              PayU Transaction Confirmed
+            </p>
+            <p className="font-mono text-sm font-bold text-primary">{txnid}</p>
+          </div>
+          <div className="flex justify-center gap-6 text-xs">
+            <div>
+              <span className="text-muted-foreground block">Order Status</span>
+              <span className="font-semibold text-foreground">{payuStatusData.status}</span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block">Payment</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {payuStatusData.paymentStatus}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block">Amount Paid</span>
+              <span className="font-bold text-primary">
+                {formatPaiseToRupees(payuStatusData.amountInPaise)}
+              </span>
+            </div>
+          </div>
+        </div>
       ) : (
         /* Fallback if visited directly without session */
         <div className="rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center space-y-4">
@@ -321,5 +478,20 @@ export default function SuccessPage() {
         </Link>
       </div>
     </div>
+  );
+}
+
+export default function SuccessPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="max-w-2xl mx-auto py-16 text-center space-y-3">
+          <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto" />
+          <p className="text-sm text-muted-foreground">Loading confirmation...</p>
+        </div>
+      }
+    >
+      <SuccessPageContent />
+    </React.Suspense>
   );
 }

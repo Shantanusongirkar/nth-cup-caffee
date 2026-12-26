@@ -53,7 +53,11 @@ export default function CheckoutPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         {/* Form area */}
         <div className="lg:col-span-2">
-          <CheckoutForm />
+          <React.Suspense
+            fallback={<div className="py-8 text-center text-xs text-muted-foreground">Loading checkout form...</div>}
+          >
+            <CheckoutForm />
+          </React.Suspense>
         </div>
 
         {/* Order Summary sidebar */}
