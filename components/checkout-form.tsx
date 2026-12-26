@@ -42,21 +42,22 @@ export function CheckoutForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const items = useCartStore((state) => state.items);
+  const storedTableNumber = useCartStore((state) => state.tableNumber);
   const clearCart = useCartStore((state) => state.clearCart);
 
   const [customerName, setCustomerName] = React.useState('');
-  const [tableNumber, setTableNumber] = React.useState('');
-  // Sync tableNumber from cart store on mount
-  /* eslint-disable react-hooks/rules-of-hooks, react-hooks/set-state-in-effect */
-  React.useEffect(() => {
-    const val = useCartStore((state) => state.tableNumber);
-    setTableNumber(val || '');
-  }, []);
+  const [tableNumber, setTableNumber] = React.useState(storedTableNumber || '');
   const [phoneNumber, setPhoneNumber] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [specialInstructions, setSpecialInstructions] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [payuFailureNotice, setPayuFailureNotice] = React.useState<string | null>(null);
+  const initialPayuFailed =
+    searchParams.get('payu') === 'failed' || searchParams.get('payu') === 'error';
+  const [payuFailureNotice, setPayuFailureNotice] = React.useState<string | null>(
+    initialPayuFailed
+      ? 'PayU payment was not completed. Your cart is still saved — you can retry or choose another payment method.'
+      : null
+  );
   const handledPayuParamRef = React.useRef(false);
 
   const isValid = customerName.trim().length > 0 && items.length > 0;
@@ -66,16 +67,15 @@ export function CheckoutForm() {
 
   React.useEffect(() => {
     if (handledPayuParamRef.current) return;
-    const payuStatus = searchParams.get('payu');
-    if (payuStatus === 'failed' || payuStatus === 'error') {
+    if (initialPayuFailed) {
       handledPayuParamRef.current = true;
-      const msg =
-        'PayU payment was not completed. Your cart is still saved — you can retry or choose another payment method.';
-      setPayuFailureNotice(msg);
-      toast.error(msg, { duration: 5000 });
+      toast.error(
+        'PayU payment was not completed. Your cart is still saved — you can retry or choose another payment method.',
+        { duration: 5000 }
+      );
       router.replace('/checkout');
     }
-  }, [searchParams, router]);
+  }, [initialPayuFailed, router]);
 
   function toBackendPaymentMethod(
     option: PaymentUIOption
