@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { toast } from 'sonner';
+import { Input } from '@/components/ui/input';
 import { Loader2, Settings as SettingsIcon } from 'lucide-react';
 
 type Channel = 'STAFF_PORTAL' | 'WHATSAPP' | 'BOTH';
@@ -29,6 +30,7 @@ export default function SettingsPage() {
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSaving, setIsSaving] = React.useState(false);
   const [forbidden, setForbidden] = React.useState(false);
+  const [taxRate, setTaxRate] = React.useState<number | null>(null);
 
   React.useEffect(() => {
     fetch('/api/admin/settings')
@@ -36,6 +38,9 @@ export default function SettingsPage() {
       .then((data) => {
         if (data.orderNotificationChannel) {
           setChannel(data.orderNotificationChannel);
+        }
+        if (data.taxRate !== undefined) {
+          setTaxRate(data.taxRate);
         }
       })
       .catch(() => toast.error('Failed to load settings.'))
@@ -48,7 +53,10 @@ export default function SettingsPage() {
       const res = await fetch('/api/admin/settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderNotificationChannel: newChannel }),
+        body: JSON.stringify({ 
+          orderNotificationChannel: newChannel,
+          taxRate: taxRate 
+        }),
       });
 
       if (res.status === 403) {
@@ -77,6 +85,33 @@ export default function SettingsPage() {
       <div className="flex items-center gap-2 border-b border-border/40 pb-4">
         <SettingsIcon className="w-5 h-5 text-primary" />
         <h1 className="font-heading font-extrabold text-2xl text-foreground">Order Settings</h1>
+      </div>
+
+      {/* Tax Rate Section */}
+      <div className="space-y-4">
+        <label className="block text-sm font-medium text-foreground mb-2">
+          Tax Rate (%)
+          <span className="text-xs text-muted-foreground">1-20</span>
+        </label>
+        <div className="flex items-center gap-4">
+          <Input
+            type="number"
+            min="1"
+            max="20"
+            value={taxRate ?? ''}
+            onChange={(e) => {
+              const val = parseInt(e.target.value, 10);
+              if (!isNaN(val) && val >= 1 && val <= 20) {
+                setTaxRate(val);
+              }
+            }}
+            className="rounded-lg border-border w-24"
+          />
+          <span className="text-sm text-muted-foreground">percentage</span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Applied to all orders from this cafe
+        </p>
       </div>
 
       {forbidden && (

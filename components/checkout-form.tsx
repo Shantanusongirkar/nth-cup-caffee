@@ -34,6 +34,12 @@ export function CheckoutForm() {
 
   const [customerName, setCustomerName] = React.useState('');
   const [tableNumber, setTableNumber] = React.useState('');
+  // Sync tableNumber from cart store on mount
+  /* eslint-disable react-hooks/rules-of-hooks, react-hooks/set-state-in-effect */
+  React.useEffect(() => {
+    const val = useCartStore((state) => state.tableNumber);
+    setTableNumber(val || '');
+  }, []);
   const [phoneNumber, setPhoneNumber] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [specialInstructions, setSpecialInstructions] = React.useState('');

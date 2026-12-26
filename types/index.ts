@@ -30,11 +30,14 @@ export interface OrderDetails {
 
 export interface CartStore {
   items: CartItem[];
+  tableNumber?: string;
   addItem: (item: MenuItem) => void;
   removeItem: (itemId: string) => void;
   increaseQuantity: (itemId: string) => void;
   decreaseQuantity: (itemId: string) => void;
   clearCart: () => void;
+  setTableNumber: (value: string) => void;
+  clearTableNumber: () => void;
   getSubtotal: () => number;
   getTax: () => number;
   getTotal: () => number;

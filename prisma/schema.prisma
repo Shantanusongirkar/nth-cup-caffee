@@ -13,6 +13,7 @@ model Cafe {
   slug      String     @unique
   phone     String?
   address   String?
+  taxRate   Int        @default(5) // tax rate in percentage (1-20)
   orderNotificationChannel OrderNotificationChannel @default(BOTH)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt

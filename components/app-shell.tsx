@@ -6,6 +6,7 @@ import { Navbar } from '@/components/navbar';
 import { Footer } from '@/components/footer';
 import { StickyCartButton } from '@/components/sticky-cart-button';
 import { WhatsAppFab } from '@/components/whatsapp-fab';
+import { TableParamSync } from '@/components/table-param-sync';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      <TableParamSync />
       <Navbar />
       <main className="flex-1 container max-w-5xl mx-auto px-4 py-6">
         {children}

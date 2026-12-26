@@ -10,6 +10,7 @@ export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
       items: [],
+      tableNumber: '',
 
       addItem: (item: MenuItem) => {
         set((state) => {
@@ -60,7 +61,15 @@ export const useCartStore = create<CartStore>()(
       },
 
       clearCart: () => {
-        set({ items: [] });
+        set({ items: [], tableNumber: '' });
+      },
+
+      clearTableNumber: () => {
+        set({ tableNumber: '' });
+      },
+
+      setTableNumber: (value: string) => {
+        set({ tableNumber: value.trim() });
       },
 
       getSubtotal: () => {
@@ -85,6 +94,10 @@ export const useCartStore = create<CartStore>()(
     {
       name: 'nth-cup-cart',
       storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        items: state.items,
+        tableNumber: state.tableNumber,
+      }),
     }
   )
 );

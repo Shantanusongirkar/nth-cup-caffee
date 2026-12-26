@@ -72,7 +72,21 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
   }
 
   const cafeSlug = requiredString(value.cafeSlug, "cafeSlug", errors, 100);
-  const tableNumber = optionalString(value.tableNumber, "tableNumber", errors, 30);
+  let tableNumber: string | undefined;
+  if (
+    value.tableNumber !== undefined &&
+    value.tableNumber !== null &&
+    typeof value.tableNumber === 'string' &&
+    value.tableNumber.trim() !== ''
+  ) {
+    const trimmed = value.tableNumber.trim();
+    // Validate: must be a whole number 1-99, no decimals, no leading zeros
+    if (!/^(?:[1-9]|[1-9][0-9])$/.test(trimmed)) {
+      errors.push('tableNumber must be a whole number between 1 and 99.');
+    } else {
+      tableNumber = trimmed;
+    }
+  }
   const notes = optionalString(value.notes, "notes", errors, 1_000);
   const paymentMethod = parsePaymentMethod(value.paymentMethod);
 

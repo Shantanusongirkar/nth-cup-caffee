@@ -32,14 +32,17 @@ export async function GET() {
   const prisma = getPrisma();
   const cafe = await prisma.cafe.findUnique({
     where: { id: cafeId },
-    select: { orderNotificationChannel: true },
+    select: { orderNotificationChannel: true, taxRate: true },
   });
 
   if (!cafe) {
     return Response.json({ error: "NOT_FOUND" }, { status: 404 });
   }
 
-  return Response.json({ orderNotificationChannel: cafe.orderNotificationChannel });
+  return Response.json({ 
+    orderNotificationChannel: cafe.orderNotificationChannel,
+    taxRate: cafe.taxRate 
+  });
 }
 
 export async function PATCH(request: Request) {
@@ -59,7 +62,9 @@ export async function PATCH(request: Request) {
 
   const body = await request.json().catch(() => null);
   const channel = body?.orderNotificationChannel;
+  const taxRate = body?.taxRate;
 
+  // Validate channel
   if (typeof channel !== "string" || !VALID_CHANNELS.includes(channel as typeof VALID_CHANNELS[number])) {
     return Response.json(
       { error: "VALIDATION_ERROR", message: `orderNotificationChannel must be one of: ${VALID_CHANNELS.join(", ")}` },
@@ -67,11 +72,22 @@ export async function PATCH(request: Request) {
     );
   }
 
+  // Validate taxRate (1-20 percentage)
+  if (taxRate !== undefined && (typeof taxRate !== "number" || taxRate < 1 || taxRate > 20)) {
+    return Response.json(
+      { error: "VALIDATION_ERROR", message: `taxRate must be a number between 1 and 20` },
+      { status: 400 }
+    );
+  }
+
   const prisma = getPrisma();
   const updated = await prisma.cafe.update({
     where: { id: cafeId },
-    data: { orderNotificationChannel: channel as typeof VALID_CHANNELS[number] },
-    select: { orderNotificationChannel: true },
+    data: { 
+      orderNotificationChannel: channel as typeof VALID_CHANNELS[number],
+      taxRate: taxRate !== undefined ? Number(taxRate) : undefined 
+    },
+    select: { orderNotificationChannel: true, taxRate: true },
   });
 
   return Response.json({ orderNotificationChannel: updated.orderNotificationChannel });

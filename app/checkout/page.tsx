@@ -45,7 +45,7 @@ export default function CheckoutPage() {
         </Link>
         <div>
           <h1 className="font-heading font-bold text-2xl text-foreground">Checkout</h1>
-          <p className="text-xs text-muted-foreground">Enter your table details to place order on WhatsApp</p>
+          <p className="text-xs text-muted-foreground">Enter your table number to send order via WhatsApp</p>
         </div>
       </div>
 
