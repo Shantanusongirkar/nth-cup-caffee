@@ -209,7 +209,7 @@ export async function POST(request: Request) {
     const phone =
       phoneDigits.length === 12 && phoneDigits.startsWith("91")
         ? phoneDigits.slice(2)
-        : phoneDigits.slice(0, 15);
+        : phoneDigits;
     const surl = `${config.appUrl}/api/payu/success`;
     const furl = `${config.appUrl}/api/payu/failure`;
 
