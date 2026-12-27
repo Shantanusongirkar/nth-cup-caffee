@@ -168,3 +168,12 @@ export interface OverviewKPIs {
   newCustomers: number;
   avgOrderValueInPaise: number;
 }
+
+export interface AdminCafeTable {
+  id: string;
+  cafeId: string;
+  tableNumber: number;
+  label: string | null;
+  createdAt: string | Date;
+  updatedAt: string | Date;
+}

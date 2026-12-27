@@ -21,6 +21,7 @@ model Cafe {
   feedback  Feedback[]
   orders    Order[]
   products  Product[]
+  tables    CafeTable[]
   users     User[]
 }
 
@@ -134,6 +135,19 @@ model Feedback {
   @@index([cafeId, createdAt])
   @@index([customerId])
   @@index([orderId])
+}
+
+model CafeTable {
+  id          String   @id @default(uuid())
+  cafeId      String
+  tableNumber Int
+  label       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  cafe        Cafe     @relation(fields: [cafeId], references: [id])
+
+  @@unique([cafeId, tableNumber])
+  @@index([cafeId])
 }
 
 enum UserRole {
