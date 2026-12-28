@@ -65,6 +65,12 @@ function getPaidLabel(paymentMethod?: ServerOrder['paymentMethod']): string {
   return 'Paid via UPI';
 }
 
+function getOrderLocationLabel(order: ServerOrder): string {
+  const isParcel = order.orderType ? order.orderType === 'PARCEL' : !order.tableNumber;
+  if (isParcel) return 'Parcel (collect at counter)';
+  return order.tableNumber ? `Dine-in · Table ${order.tableNumber}` : 'Dine-in';
+}
+
 function SuccessPageContent() {
   const searchParams = useSearchParams();
   const txnid = (searchParams.get('txnid') || '').trim();
@@ -271,11 +277,9 @@ function SuccessPageContent() {
 
             <div className="space-y-1">
               <span className="text-muted-foreground flex items-center gap-1 font-semibold">
-                <MapPin className="w-3.5 h-3.5 text-primary" /> Dining Location
+                <MapPin className="w-3.5 h-3.5 text-primary" /> Order Type
               </span>
-              <p className="text-foreground font-medium">
-                {order.tableNumber ? `Table: ${order.tableNumber}` : 'Takeaway / Counter'}
-              </p>
+              <p className="text-foreground font-medium">{getOrderLocationLabel(order)}</p>
               <p className="text-emerald-600 dark:text-emerald-400 font-semibold">
                 Status: {order.status}
               </p>

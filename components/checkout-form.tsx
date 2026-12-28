@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { OrderTypeToggle, type OrderType } from '@/components/order-type-toggle';
 import { Sparkles, Send, Loader2, Mail, Phone, MapPin, User, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { UpiPaymentPanel } from '@/components/upi-payment-panel';
@@ -47,6 +48,9 @@ export function CheckoutForm() {
 
   const [customerName, setCustomerName] = React.useState('');
   const [tableNumber, setTableNumber] = React.useState(storedTableNumber || '');
+  const [orderType, setOrderType] = React.useState<OrderType>(
+    storedTableNumber ? 'DINE_IN' : 'PARCEL'
+  );
   const [phoneNumber, setPhoneNumber] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [specialInstructions, setSpecialInstructions] = React.useState('');
@@ -60,10 +64,17 @@ export function CheckoutForm() {
   );
   const handledPayuParamRef = React.useRef(false);
 
-  const isValid = customerName.trim().length > 0 && items.length > 0;
+  const isValid =
+    customerName.trim().length > 0 &&
+    items.length > 0 &&
+    (orderType === 'DINE_IN'
+      ? tableNumber.trim().length > 0
+      : phoneNumber.replace(/\D/g, '').length >= 10);
+
   type PaymentUIOption = 'UPI' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'PAYU' | 'CASH';
 
   const [paymentOption, setPaymentOption] = React.useState<PaymentUIOption>('UPI');
+  const phoneRequired = orderType === 'PARCEL' || paymentOption === 'PAYU';
 
   React.useEffect(() => {
     if (handledPayuParamRef.current) return;
@@ -99,6 +110,7 @@ export function CheckoutForm() {
     method: 'UPI' | 'CARD' | 'CASH'
   ): ServerOrder | null {
     if (!order) return null;
+    if ((order.orderType ?? 'DINE_IN') !== orderType) return null;
     if ((order.paymentMethod ?? 'CASH') !== method) return null;
     if (method === 'CARD' && !order.razorpayOrderId) return null;
     return order;
@@ -118,7 +130,8 @@ export function CheckoutForm() {
         productSku: cartItem.item.id,
         quantity: cartItem.quantity,
       })),
-      tableNumber: tableNumber.trim() || undefined,
+      orderType,
+      tableNumber: orderType === 'DINE_IN' ? tableNumber.trim() || undefined : undefined,
       notes: specialInstructions.trim() || undefined,
       paymentMethod: method,
     };
@@ -311,7 +324,8 @@ export function CheckoutForm() {
             productSku: cartItem.item.id,
             quantity: cartItem.quantity,
           })),
-          tableNumber: tableNumber.trim() || undefined,
+          orderType,
+          tableNumber: orderType === 'DINE_IN' ? tableNumber.trim() || undefined : undefined,
           notes: specialInstructions.trim() || undefined,
           paymentMethod: 'PAYU' as const,
         };
@@ -453,6 +467,8 @@ export function CheckoutForm() {
               <span>Customer & Table Details</span>
             </h3>
 
+            <OrderTypeToggle value={orderType} onChange={setOrderType} disabled={isSubmitting} />
+
             {/* Customer Name */}
             <div className="space-y-1.5">
               <Label htmlFor="customerName" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
@@ -473,27 +489,32 @@ export function CheckoutForm() {
 
             {/* Table Number & Phone Number grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="tableNumber" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-primary" />
-                  <span>Table Number</span> <span className="text-muted-foreground font-normal text-[11px]">(Optional)</span>
-                </Label>
-                <Input
-                  id="tableNumber"
-                  type="text"
-                  disabled={isSubmitting}
-                  placeholder="e.g. Table 5 / Takeaway"
-                  value={tableNumber}
-                  onChange={(e) => setTableNumber(e.target.value)}
-                  className="rounded-xl border-border bg-background"
-                />
-              </div>
+              {orderType === 'DINE_IN' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="tableNumber" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-primary" />
+                    <span>Table Number</span> <span className="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="tableNumber"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    required
+                    disabled={isSubmitting}
+                    placeholder="e.g. 5"
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value.replace(/\D/g, ''))}
+                    className="rounded-xl border-border bg-background"
+                  />
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="phoneNumber" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                   <Phone className="w-3.5 h-3.5 text-primary" />
                   <span>Phone Number</span>{' '}
-                  {paymentOption === 'PAYU' ? (
+                  {phoneRequired ? (
                     <span className="text-destructive">*</span>
                   ) : (
                     <span className="text-muted-foreground font-normal text-[11px]">(Optional)</span>
@@ -502,7 +523,7 @@ export function CheckoutForm() {
                 <Input
                   id="phoneNumber"
                   type="tel"
-                  required={paymentOption === 'PAYU'}
+                  required={phoneRequired}
                   disabled={isSubmitting}
                   placeholder="e.g. +91 98765 43210"
                   value={phoneNumber}
@@ -601,7 +622,9 @@ export function CheckoutForm() {
                     disabled={isSubmitting}
                     className="accent-primary w-4 h-4"
                   />
-                  <span className="text-sm font-medium text-foreground">{option.label}</span>
+                  <span className="text-sm font-medium text-foreground">
+                    {option.id === 'CASH' && orderType === 'PARCEL' ? 'Cash at Counter' : option.label}
+                  </span>
                 </label>
               ))}
             </div>

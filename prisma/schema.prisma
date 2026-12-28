@@ -88,6 +88,7 @@ model Order {
   payuPaymentId     String?
   qrExpiresAt       DateTime?
   qrIssueCount      Int       @default(0)
+  orderType         OrderType         @default(DINE_IN)
   tableNumber       String?
   notes             String?
   subtotalInPaise   Int
@@ -182,3 +183,7 @@ enum OrderNotificationChannel {
   BOTH
 }
 
+enum OrderType {
+  DINE_IN
+  PARCEL
+}
