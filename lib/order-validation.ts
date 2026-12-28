@@ -1,9 +1,12 @@
 import { OrderStatus } from "@/types";
 
+type OrderTypeInput = "DINE_IN" | "PARCEL";
+
 export interface CreateOrderInput {
   cafeSlug: string;
   customer: { name: string; phone?: string; email?: string };
   items: Array<{ productSku: string; quantity: number }>;
+  orderType: OrderTypeInput;
   tableNumber?: string;
   notes?: string;
   paymentMethod: "UPI" | "CARD" | "CASH" | "PAYU";
@@ -72,17 +75,30 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
   }
 
   const cafeSlug = requiredString(value.cafeSlug, "cafeSlug", errors, 100);
+
+  // Order type. If a client does not send one (old scripts), fall back to the old
+  // behaviour: a table number means dine-in, no table means parcel.
+  let explicitOrderType: OrderTypeInput | undefined;
+  if (value.orderType !== undefined && value.orderType !== null) {
+    if (value.orderType === "DINE_IN" || value.orderType === "PARCEL") {
+      explicitOrderType = value.orderType;
+    } else {
+      errors.push("orderType must be DINE_IN or PARCEL.");
+    }
+  }
+
   let tableNumber: string | undefined;
   if (
+    explicitOrderType !== "PARCEL" &&
     value.tableNumber !== undefined &&
     value.tableNumber !== null &&
-    typeof value.tableNumber === 'string' &&
-    value.tableNumber.trim() !== ''
+    typeof value.tableNumber === "string" &&
+    value.tableNumber.trim() !== ""
   ) {
     const trimmed = value.tableNumber.trim();
     // Validate: must be a whole number 1-99, no decimals, no leading zeros
     if (!/^(?:[1-9]|[1-9][0-9])$/.test(trimmed)) {
-      errors.push('tableNumber must be a whole number between 1 and 99.');
+      errors.push("tableNumber must be a whole number between 1 and 99.");
     } else {
       tableNumber = trimmed;
     }
@@ -105,6 +121,18 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
     if (name) customer = { name, phone, email };
   }
 
+  const orderType: OrderTypeInput = explicitOrderType ?? (tableNumber ? "DINE_IN" : "PARCEL");
+
+  if (explicitOrderType === "DINE_IN" && !tableNumber) {
+    errors.push("tableNumber is required for dine-in orders.");
+  }
+  if (explicitOrderType === "PARCEL") {
+    const digits = (customer?.phone ?? "").replace(/\D/g, "");
+    if (digits.length < 10) {
+      errors.push("A valid 10-digit phone number is required for parcel orders.");
+    }
+  }
+
   const items: CreateOrderInput["items"] = [];
   if (!Array.isArray(value.items) || value.items.length === 0) {
     errors.push("items must contain at least one item.");
@@ -120,7 +148,12 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
       }
 
       const productSku = requiredString(item.productSku, `items[${index}].productSku`, errors, 100);
-      if (typeof item.quantity !== "number" || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 50) {
+      if (
+        typeof item.quantity !== "number" ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 50
+      ) {
         errors.push(`items[${index}].quantity must be an integer between 1 and 50.`);
         return;
       }
@@ -140,12 +173,30 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
     return { success: false, errors };
   }
 
-  return { success: true, data: { cafeSlug, customer, items, tableNumber, notes, paymentMethod } };
+  return {
+    success: true,
+    data: {
+      cafeSlug,
+      customer,
+      items,
+      orderType,
+      tableNumber: orderType === "PARCEL" ? undefined : tableNumber,
+      notes,
+      paymentMethod,
+    },
+  };
 }
 
-const VALID_STATUSES: readonly OrderStatus[] = ["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"] as const;
+const VALID_STATUSES: readonly OrderStatus[] = [
+  "PENDING",
+  "CONFIRMED",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
 
-export function validateUpdateOrderStatusInput(value: unknown): { success: true; data: { status: OrderStatus } } | { success: false; errors: string[] } {
+export function validateUpdateOrderStatusInput(
+  value: unknown
+): { success: true; data: { status: OrderStatus } } | { success: false; errors: string[] } {
   if (!isRecord(value)) {
     return { success: false, errors: ["Request body must be a JSON object."] };
   }

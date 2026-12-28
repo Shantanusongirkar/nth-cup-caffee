@@ -1,4 +1,3 @@
-
 import { validateCreateOrderInput } from "@/lib/order-validation";
 import { getPrisma } from "@/lib/prisma";
 import { OrderStatus } from "@/types";
@@ -79,6 +78,33 @@ export async function POST(request: Request) {
         throw new ApiError(404, `Cafe '${parsed.data.cafeSlug}' not found.`);
       }
 
+      // --- Order type: dine-in needs a table; parcel never stores one ---
+      const orderType = parsed.data.orderType;
+      let tableNumber: string | null = null;
+
+      if (orderType === "DINE_IN") {
+        const table = String(parsed.data.tableNumber ?? "").trim();
+        if (!table) {
+          throw new ApiError(422, "Table number is required for dine-in orders.");
+        }
+
+        // Only enforce table existence once the cafe has tables set up
+        const tableCount = await tx.cafeTable.count({ where: { cafeId: cafe.id } });
+        if (tableCount > 0) {
+          const tableInt = Number.parseInt(table, 10);
+          const exists =
+            Number.isInteger(tableInt) &&
+            (await tx.cafeTable.findUnique({
+              where: { cafeId_tableNumber: { cafeId: cafe.id, tableNumber: tableInt } },
+              select: { id: true },
+            }));
+          if (!exists) {
+            throw new ApiError(422, `Table ${table} does not exist at this cafe.`);
+          }
+        }
+        tableNumber = table;
+      }
+
       // Fetch products strictly from database to prevent price manipulation
       const requestedSkus = parsed.data.items.map((item) => item.productSku);
       const products = await tx.product.findMany({
@@ -150,7 +176,8 @@ export async function POST(request: Request) {
           customerId: customer.id,
           status: "PENDING",
           paymentMethod: parsed.data.paymentMethod,
-          tableNumber: parsed.data.tableNumber,
+          orderType,
+          tableNumber,
           notes: parsed.data.notes,
           subtotalInPaise,
           taxInPaise,
@@ -253,6 +280,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const statusParam = searchParams.get("status")?.toUpperCase();
     const range = (searchParams.get("range") ?? "today").toLowerCase();
+    const typeParam = searchParams.get("type")?.toUpperCase();
     const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "50", 10), 1), 100);
     const page = Math.max(parseInt(searchParams.get("page") || "1", 10), 1);
     const skip = (page - 1) * limit;
@@ -264,6 +292,7 @@ export async function GET(request: Request) {
     const whereClause: {
       cafeId: string;
       status?: OrderStatus;
+      orderType?: "DINE_IN" | "PARCEL";
       createdAt?: { gte?: Date; lt?: Date };
       OR?: Array<{
         status?: OrderStatus;
@@ -276,6 +305,10 @@ export async function GET(request: Request) {
       ["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED"].includes(statusParam)
     ) {
       whereClause.status = statusParam as OrderStatus;
+    }
+
+    if (typeParam === "DINE_IN" || typeParam === "PARCEL") {
+      whereClause.orderType = typeParam;
     }
 
     if (range === "today") {

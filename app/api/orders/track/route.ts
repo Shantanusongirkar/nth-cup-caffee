@@ -95,6 +95,7 @@ export async function GET(request: Request) {
             name: order.customer.name,
           },
           tableNumber: order.tableNumber,
+          orderType: order.orderType,
           notes: order.notes,
           subtotalInPaise: order.subtotalInPaise,
           taxInPaise: order.taxInPaise,

@@ -12,6 +12,7 @@ import { ServerOrder, OrderStatus, AdminOrderStats, OrderPaymentStatus } from '@
 import { formatPaiseToRupees } from '@/utils/whatsapp';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { OrderTypeBadge } from '@/components/order-type-badge';
 import {
   Coffee,
   RefreshCw,
@@ -164,7 +165,7 @@ export default function AdminOrdersPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [activeTab, setActiveTab] = React.useState<OrderStatus | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [typeFilter, setTypeFilter] = React.useState<'ALL' | 'DINE_IN' | 'TAKEAWAY'>('ALL');
+  const [typeFilter, setTypeFilter] = React.useState<'ALL' | 'DINE_IN' | 'PARCEL'>('ALL');
   const [sortOrder, setSortOrder] = React.useState<'NEWEST' | 'OLDEST'>('NEWEST');
   const [autoRefresh, setAutoRefresh] = React.useState(true);
   const [soundEnabled, setSoundEnabled] = React.useState(true);
@@ -359,12 +360,12 @@ export default function AdminOrdersPage() {
       // Status tab filter
       const matchesTab = activeTab === 'ALL' || order.status === activeTab;
 
-      // Type filter (Dine-in vs Takeaway)
-      const isTakeaway = !order.tableNumber || order.tableNumber.toLowerCase().includes('takeaway');
+      // Type filter (Dine-in vs Parcel)
+      const isParcel = order.orderType ? order.orderType === 'PARCEL' : !order.tableNumber;
       const matchesType =
         typeFilter === 'ALL' ||
-        (typeFilter === 'TAKEAWAY' && isTakeaway) ||
-        (typeFilter === 'DINE_IN' && !isTakeaway);
+        (typeFilter === 'PARCEL' && isParcel) ||
+        (typeFilter === 'DINE_IN' && !isParcel);
 
       // Search query filter
       const q = searchQuery.toLowerCase().trim();
@@ -738,13 +739,13 @@ export default function AdminOrdersPage() {
               )}
             </div>
 
-            {/* Dine-In / Takeaway Filter */}
+            {/* Dine-In / Parcel Filter */}
             <div className="flex items-center bg-muted/50 p-1 rounded-xl border border-border/60 shrink-0">
               {(
                 [
                   { id: 'ALL', label: 'All' },
                   { id: 'DINE_IN', label: 'Dine-In' },
-                  { id: 'TAKEAWAY', label: 'Takeaway' },
+                  { id: 'PARCEL', label: 'Parcel' },
                 ] as const
               ).map((type) => (
                 <button
@@ -780,7 +781,7 @@ export default function AdminOrdersPage() {
           <span>
             Showing <strong className="text-foreground">{filteredOrders.length}</strong> of {orders.length} orders
             {activeTab !== 'ALL' && ` in ${STATUS_CONFIG[activeTab]?.label || activeTab}`}
-            {typeFilter !== 'ALL' && ` (${typeFilter === 'DINE_IN' ? 'Dine-In only' : 'Takeaway only'})`}
+            {typeFilter !== 'ALL' && ` (${typeFilter === 'DINE_IN' ? 'Dine-In only' : 'Parcel only'})`}
           </span>
           {lastRefreshedAt && (
             <span>Last synchronized: {lastRefreshedAt.toLocaleTimeString()}</span>
@@ -836,7 +837,7 @@ export default function AdminOrdersPage() {
                 : activeTab !== 'ALL'
                 ? `No orders currently marked as "${STATUS_CONFIG[activeTab]?.label || activeTab}".`
                 : typeFilter !== 'ALL'
-                ? `No ${typeFilter === 'DINE_IN' ? 'Dine-In' : 'Takeaway'} orders found.`
+                ? `No ${typeFilter === 'DINE_IN' ? 'Dine-In' : 'Parcel'} orders found.`
                 : 'No orders recorded in the system yet.'}
             </p>
           </div>
@@ -864,9 +865,6 @@ export default function AdminOrdersPage() {
             const StatusIcon = statusStyle.icon;
             const isUpdating = updatingOrderId === order.id;
             const totalItemsCount = order.items.reduce((s, i) => s + i.quantity, 0);
-
-            const isTakeaway = !order.tableNumber || order.tableNumber.toLowerCase().includes('takeaway');
-            const tableDisplayName = order.tableNumber ? order.tableNumber.replace(/^Table\s*/i, 'Table ') : null;
 
             return (
               <div
@@ -913,17 +911,10 @@ export default function AdminOrdersPage() {
                       </span>
 
                       {/* Location Badge */}
-                      {isTakeaway ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-secondary text-secondary-foreground border border-border/80 whitespace-nowrap shrink-0">
-                          <ShoppingBag className="w-3 h-3 text-primary" />
-                          <span>Takeaway</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary/15 text-primary border border-primary/30 whitespace-nowrap shrink-0">
-                          <MapPin className="w-3 h-3" />
-                          <span>{tableDisplayName}</span>
-                        </span>
-                      )}
+                      <OrderTypeBadge
+                        type={order.orderType ?? (order.tableNumber ? 'DINE_IN' : 'PARCEL')}
+                        tableNumber={order.tableNumber}
+                      />
                     </div>
 
                     {order.customer.phone && (

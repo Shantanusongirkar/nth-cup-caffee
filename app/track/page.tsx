@@ -67,6 +67,7 @@ interface TrackedOrder {
   id: string;
   orderReference: string;
   status: OrderStatus;
+  orderType?: 'DINE_IN' | 'PARCEL';
   customer: { name: string };
   tableNumber?: string | null;
   notes?: string | null;
@@ -495,7 +496,7 @@ function TrackOrderContent() {
               </span>
             </div>
 
-            {/* Customer / Table */}
+            {/* Customer / Order Type */}
             <div className="grid grid-cols-2 gap-3 text-xs bg-muted/30 p-3 rounded-xl border border-border/40">
               <div className="space-y-1">
                 <span className="text-muted-foreground flex items-center gap-1 font-semibold">
@@ -505,10 +506,14 @@ function TrackOrderContent() {
               </div>
               <div className="space-y-1">
                 <span className="text-muted-foreground flex items-center gap-1 font-semibold">
-                  <MapPin className="w-3.5 h-3.5 text-primary" /> Location
+                  <MapPin className="w-3.5 h-3.5 text-primary" /> Order Type
                 </span>
                 <p className="text-foreground font-medium">
-                  {order.tableNumber || 'Takeaway'}
+                  {order.orderType === 'PARCEL' || (!order.orderType && !order.tableNumber)
+                    ? 'Parcel'
+                    : order.tableNumber
+                    ? `Dine-in · Table ${order.tableNumber}`
+                    : 'Dine-in'}
                 </p>
               </div>
             </div>

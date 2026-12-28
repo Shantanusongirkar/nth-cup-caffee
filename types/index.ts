@@ -80,6 +80,7 @@ export interface ServerOrder {
   qrExpiresAt?: string | Date | null;
   payment?: { keyId?: string | null; orderId?: string | null };
   tableNumber?: string | null;
+  orderType?: 'DINE_IN' | 'PARCEL';
   notes?: string | null;
   subtotalInPaise: number;
   taxInPaise: number;
