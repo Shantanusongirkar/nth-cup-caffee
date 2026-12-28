@@ -108,6 +108,33 @@ export async function POST(request: Request) {
         throw new ApiError(404, `Cafe '${parsed.data.cafeSlug}' not found.`);
       }
 
+      // --- Order type: dine-in needs a table; parcel never stores one ---
+      const orderType = parsed.data.orderType;
+      let tableNumber: string | null = null;
+
+      if (orderType === "DINE_IN") {
+        const table = String(parsed.data.tableNumber ?? "").trim();
+        if (!table) {
+          throw new ApiError(422, "Table number is required for dine-in orders.");
+        }
+
+        // Only enforce table existence once the cafe has tables set up
+        const tableCount = await tx.cafeTable.count({ where: { cafeId: cafe.id } });
+        if (tableCount > 0) {
+          const tableInt = Number.parseInt(table, 10);
+          const exists =
+            Number.isInteger(tableInt) &&
+            (await tx.cafeTable.findUnique({
+              where: { cafeId_tableNumber: { cafeId: cafe.id, tableNumber: tableInt } },
+              select: { id: true },
+            }));
+          if (!exists) {
+            throw new ApiError(422, `Table ${table} does not exist at this cafe.`);
+          }
+        }
+        tableNumber = table;
+      }
+
       // Fetch products strictly from database to prevent price manipulation
       const requestedSkus = parsed.data.items.map((item) => item.productSku);
       const products = await tx.product.findMany({
@@ -175,7 +202,8 @@ export async function POST(request: Request) {
           paymentStatus: "UNPAID",
           paymentMethod: "PAYU",
           payuTxnId: txnid,
-          tableNumber: parsed.data.tableNumber,
+          orderType,
+          tableNumber,
           notes: parsed.data.notes,
           subtotalInPaise,
           taxInPaise,
