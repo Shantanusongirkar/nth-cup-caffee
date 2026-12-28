@@ -5,11 +5,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useCartStore } from '@/store/cart-store';
 import { buildWhatsAppUrlFromOrder } from '@/utils/whatsapp';
 import { ServerOrder } from '@/types';
+import { formatPaiseToRupees } from '@/utils/whatsapp';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { OrderTypeToggle, type OrderType } from '@/components/order-type-toggle';
+import { OrderTypeToggle } from '@/components/order-type-toggle';
+import { normalizePhone } from '@/lib/phone';
 import { Sparkles, Send, Loader2, Mail, Phone, MapPin, User, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { UpiPaymentPanel } from '@/components/upi-payment-panel';
@@ -37,20 +39,18 @@ interface PayuInitiateResponse {
   details?: string[];
 }
 
-const CAFE_SLUG = 'nth-cup-demo';
-
 export function CheckoutForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const items = useCartStore((state) => state.items);
   const storedTableNumber = useCartStore((state) => state.tableNumber);
+  const orderType = useCartStore((state) => state.orderType);
+  const setOrderType = useCartStore((state) => state.setOrderType);
+  const cafeSlug = useCartStore((state) => state.cafeSlug);
   const clearCart = useCartStore((state) => state.clearCart);
 
   const [customerName, setCustomerName] = React.useState('');
   const [tableNumber, setTableNumber] = React.useState(storedTableNumber || '');
-  const [orderType, setOrderType] = React.useState<OrderType>(
-    storedTableNumber ? 'DINE_IN' : 'PARCEL'
-  );
   const [phoneNumber, setPhoneNumber] = React.useState('');
   const [email, setEmail] = React.useState('');
   const [specialInstructions, setSpecialInstructions] = React.useState('');
@@ -64,17 +64,16 @@ export function CheckoutForm() {
   );
   const handledPayuParamRef = React.useRef(false);
 
-  const isValid =
-    customerName.trim().length > 0 &&
-    items.length > 0 &&
-    (orderType === 'DINE_IN'
-      ? tableNumber.trim().length > 0
-      : phoneNumber.replace(/\D/g, '').length >= 10);
-
   type PaymentUIOption = 'UPI' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'PAYU' | 'CASH';
 
   const [paymentOption, setPaymentOption] = React.useState<PaymentUIOption>('UPI');
   const phoneRequired = orderType === 'PARCEL' || paymentOption === 'PAYU';
+  const isValid =
+    customerName.trim().length > 0 &&
+    items.length > 0 &&
+    cafeSlug.length > 0 &&
+    (orderType !== 'DINE_IN' || tableNumber.trim().length > 0) &&
+    (!phoneRequired || normalizePhone(phoneNumber) !== null);
 
   React.useEffect(() => {
     if (handledPayuParamRef.current) return;
@@ -101,6 +100,17 @@ export function CheckoutForm() {
   // payment is confirmed or the customer chooses "pay at counter".
   const [createdOrder, setCreatedOrder] = React.useState<ServerOrder | null>(null);
   const [upiActive, setUpiActive] = React.useState(false);
+  const orderFingerprint = React.useMemo(() => JSON.stringify({
+    cafeSlug, orderType, tableNumber: tableNumber.trim(), items: items.map(({ item, quantity }) => [item.id, quantity]).sort(),
+    customerName: customerName.trim(), phoneNumber: phoneNumber.trim(), email: email.trim(), notes: specialInstructions.trim(),
+  }), [cafeSlug, orderType, tableNumber, items, customerName, phoneNumber, email, specialInstructions]);
+  const createdFingerprint = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (createdFingerprint.current !== orderFingerprint) {
+      setCreatedOrder(null);
+      setUpiActive(false);
+    }
+  }, [orderFingerprint]);
   const cartTotal = useCartStore((state) => state.getTotal)();
 
   /** An existing order can be reused when it matches the chosen method (and
@@ -120,7 +130,8 @@ export function CheckoutForm() {
     method: 'UPI' | 'CARD' | 'CASH'
   ): Promise<ServerOrder> {
     const payload = {
-      cafeSlug: CAFE_SLUG,
+      cafeSlug,
+      orderType,
       customer: {
         name: customerName.trim(),
         phone: phoneNumber.trim() || undefined,
@@ -130,7 +141,6 @@ export function CheckoutForm() {
         productSku: cartItem.item.id,
         quantity: cartItem.quantity,
       })),
-      orderType,
       tableNumber: orderType === 'DINE_IN' ? tableNumber.trim() || undefined : undefined,
       notes: specialInstructions.trim() || undefined,
       paymentMethod: method,
@@ -179,6 +189,7 @@ export function CheckoutForm() {
       throw new Error('Received an unexpected response from the server. Please try again.');
     }
 
+    createdFingerprint.current = orderFingerprint;
     return result.order;
   }
 
@@ -226,16 +237,17 @@ export function CheckoutForm() {
 
       // Only open WhatsApp if the cafe's setting allows it.
       try {
-        const settingsRes = await fetch(`/api/cafe-settings?cafeSlug=${CAFE_SLUG}`);
+        const settingsRes = await fetch(`/api/cafe-settings?cafeSlug=${encodeURIComponent(cafeSlug)}`);
         const settingsData = await settingsRes.json().catch(() => ({}));
         const channel = settingsData.orderNotificationChannel ?? 'BOTH';
 
-        if (channel !== 'STAFF_PORTAL') {
+        if (channel !== 'STAFF_PORTAL' && url) {
           window.open(url, '_blank');
         }
       } catch {
         // If the settings check fails, default to opening WhatsApp — safer fallback.
         try {
+          if (!url) throw new Error('Cafe WhatsApp number is not configured.');
           window.open(url, '_blank');
         } catch {
           // Ignored if blocked by browser popup blocker
@@ -244,7 +256,7 @@ export function CheckoutForm() {
 
       router.push('/success');
     },
-    [clearCart, router]
+    [clearCart, router, cafeSlug]
   );
 
   /** Finish for UPI-paid orders. No `window.open`: this runs after async waits
@@ -298,6 +310,7 @@ export function CheckoutForm() {
 
     setIsSubmitting(true);
     setPayuFailureNotice(null);
+    sessionStorage.removeItem('latestOrder');
 
     const method = toBackendPaymentMethod(paymentOption);
 
@@ -314,7 +327,8 @@ export function CheckoutForm() {
         }
 
         const payload = {
-          cafeSlug: CAFE_SLUG,
+          cafeSlug,
+          orderType,
           customer: {
             name: customerName.trim(),
             phone: trimmedPhone,
@@ -324,7 +338,6 @@ export function CheckoutForm() {
             productSku: cartItem.item.id,
             quantity: cartItem.quantity,
           })),
-          orderType,
           tableNumber: orderType === 'DINE_IN' ? tableNumber.trim() || undefined : undefined,
           notes: specialInstructions.trim() || undefined,
           paymentMethod: 'PAYU' as const,
@@ -368,14 +381,14 @@ export function CheckoutForm() {
       // UPI stays embedded: create (or reuse) the order, then swap the form
       // card for the payment panel in place. OrderSummary stays visible.
       if (method === 'UPI') {
-        const order = reusableOrderFor(createdOrder, 'UPI') ?? (await createOrder('UPI'));
+        const order = createdFingerprint.current === orderFingerprint ? reusableOrderFor(createdOrder, 'UPI') ?? (await createOrder('UPI')) : await createOrder('UPI');
         setCreatedOrder(order);
         setUpiActive(true);
         setIsSubmitting(false);
         return;
       }
 
-      const serverOrder = reusableOrderFor(createdOrder, method) ?? (await createOrder(method));
+      const serverOrder = createdFingerprint.current === orderFingerprint ? reusableOrderFor(createdOrder, method) ?? (await createOrder(method)) : await createOrder(method);
       setCreatedOrder(serverOrder);
 
       // CARD keeps the Razorpay popup flow; CASH skips it. The order is
@@ -425,7 +438,7 @@ export function CheckoutForm() {
     if (!createdOrder) return;
     setUpiActive(false);
     await finishUnpaidOrder(createdOrder, 'unpaid');
-  }, [createdOrder, finishUnpaidOrder]);
+  }, [createdOrder, finishUnpaidOrder, setUpiActive]);
 
   const presetNotes = [
     'Extra Sugar',
@@ -467,7 +480,14 @@ export function CheckoutForm() {
               <span>Customer & Table Details</span>
             </h3>
 
-            <OrderTypeToggle value={orderType} onChange={setOrderType} disabled={isSubmitting} />
+            <OrderTypeToggle
+              value={orderType}
+              onChange={(value) => {
+                setOrderType(value);
+                if (value === 'PARCEL') setTableNumber('');
+              }}
+              disabled={isSubmitting}
+            />
 
             {/* Customer Name */}
             <div className="space-y-1.5">
@@ -504,7 +524,10 @@ export function CheckoutForm() {
                     disabled={isSubmitting}
                     placeholder="e.g. 5"
                     value={tableNumber}
-                    onChange={(e) => setTableNumber(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) => {
+                      const value = e.target.value.replace(/\D/g, '').slice(0, 2);
+                      setTableNumber(value);
+                    }}
                     className="rounded-xl border-border bg-background"
                   />
                 </div>
@@ -644,12 +667,12 @@ export function CheckoutForm() {
             ) : paymentOption === 'UPI' ? (
               <>
                 <Send className="w-5 h-5" />
-                <span>Pay ₹{cartTotal} with UPI</span>
+                <span>Pay {formatPaiseToRupees(cartTotal)} with UPI</span>
               </>
             ) : paymentOption === 'PAYU' ? (
               <>
                 <Send className="w-5 h-5" />
-                <span>Pay ₹{cartTotal} with PayU</span>
+                <span>Pay {formatPaiseToRupees(cartTotal)} with PayU</span>
               </>
             ) : (
               <>

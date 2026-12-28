@@ -93,7 +93,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireAdminSession();
+    const auth = await requireAdminSession({ requireRole: "OWNER" });
     if (auth instanceof NextResponse) {
       return auth;
     }

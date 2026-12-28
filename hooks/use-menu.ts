@@ -1,23 +1,27 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { MenuItem } from '@/types';
-import { getMenuItems } from '@/data/menu';
+import { useCartStore } from '@/store/cart-store';
 
 interface UseMenuReturn {
   items: MenuItem[];
   isLoading: boolean;
   error: string | null;
+  retry: () => void;
+  cafeSlug: string;
 }
 
 /**
- * Client-side hook that fetches menu items via the getMenuItems() seam.
- * Components should use this hook, never import menu data directly.
+ * Fetches only the active café's database menu and exposes a retry state.
  */
 export function useMenu(): UseMenuReturn {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [cafeSlug, setCafeSlug] = useState('');
+  const setCafeContext = useCartStore((state) => state.setCafeContext);
 
   useEffect(() => {
     let cancelled = false;
@@ -26,7 +30,16 @@ export function useMenu(): UseMenuReturn {
       try {
         setIsLoading(true);
         setError(null);
-        const data = await getMenuItems();
+        const params = new URLSearchParams(window.location.search);
+        const slug = params.get('cafe') || params.get('cafeSlug') || '';
+        if (!slug) throw new Error('This menu link is missing its café identifier. Please scan the café QR code again.');
+        setCafeSlug(slug);
+        const response = await fetch(`/api/menu?cafeSlug=${encodeURIComponent(slug)}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Menu could not be loaded (${response.status}).`);
+        const json = await response.json();
+        if (!Array.isArray(json.items)) throw new Error('Menu response was invalid.');
+        const data: MenuItem[] = json.items;
+        setCafeContext(slug, Number.isInteger(json.taxRate) ? json.taxRate : 0, data);
         if (!cancelled) {
           setItems(data);
         }
@@ -46,7 +59,8 @@ export function useMenu(): UseMenuReturn {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt, setCafeContext]);
 
-  return { items, isLoading, error };
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return { items, isLoading, error, retry, cafeSlug };
 }

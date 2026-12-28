@@ -3,13 +3,15 @@
 import * as React from 'react';
 import { useCartStore } from '@/store/cart-store';
 import { Separator } from '@/components/ui/separator';
-import { Receipt, Info } from 'lucide-react';
+import { Receipt } from 'lucide-react';
+import { formatPaiseToRupees } from '@/utils/whatsapp';
 
 export function OrderSummary() {
   const items = useCartStore((state) => state.items);
   const getSubtotal = useCartStore((state) => state.getSubtotal);
   const getTax = useCartStore((state) => state.getTax);
   const getTotal = useCartStore((state) => state.getTotal);
+  const taxRate = useCartStore((state) => state.taxRate);
 
   const subtotal = getSubtotal();
   const tax = getTax();
@@ -29,7 +31,7 @@ export function OrderSummary() {
             <span className="truncate pr-2">
               <strong className="text-foreground font-semibold">{quantity}x</strong> {item.name}
             </span>
-            <span className="font-medium text-foreground shrink-0">₹{item.price * quantity}</span>
+            <span className="font-medium text-foreground shrink-0">{formatPaiseToRupees((item.priceInPaise ?? Math.round(item.price * 100)) * quantity)}</span>
           </div>
         ))}
       </div>
@@ -40,17 +42,14 @@ export function OrderSummary() {
       <div className="space-y-2 text-sm">
         <div className="flex justify-between text-muted-foreground">
           <span>Subtotal</span>
-          <span className="font-semibold text-foreground">₹{subtotal}</span>
+          <span className="font-semibold text-foreground">{formatPaiseToRupees(subtotal)}</span>
         </div>
 
         <div className="flex justify-between text-muted-foreground items-center">
           <span className="flex items-center gap-1">
-            Tax (5%)
-            <span className="text-[10px] text-muted-foreground/80 bg-muted px-1.5 py-0.5 rounded flex items-center gap-0.5" title="Flat 5% rate placeholder">
-              <Info className="w-2.5 h-2.5" /> placeholder
-            </span>
+            Tax ({taxRate}%)
           </span>
-          <span className="font-semibold text-foreground">₹{tax}</span>
+          <span className="font-semibold text-foreground">{formatPaiseToRupees(tax)}</span>
         </div>
       </div>
 
@@ -59,7 +58,7 @@ export function OrderSummary() {
       {/* Total */}
       <div className="flex justify-between items-center text-base pt-1">
         <span className="font-bold text-foreground font-heading">Total Amount</span>
-        <span className="font-extrabold text-lg text-primary">₹{total}</span>
+        <span className="font-extrabold text-lg text-primary">{formatPaiseToRupees(total)}</span>
       </div>
     </div>
   );

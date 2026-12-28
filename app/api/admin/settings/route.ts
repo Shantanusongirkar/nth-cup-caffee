@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getPrisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/require-role";
 import type { Session } from "next-auth";
+import { normalizePhone } from "@/lib/phone";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function GET() {
   const prisma = getPrisma();
   const cafe = await prisma.cafe.findUnique({
     where: { id: cafeId },
-    select: { orderNotificationChannel: true, taxRate: true },
+    select: { orderNotificationChannel: true, taxRate: true, phone: true },
   });
 
   if (!cafe) {
@@ -41,7 +42,8 @@ export async function GET() {
 
   return Response.json({ 
     orderNotificationChannel: cafe.orderNotificationChannel,
-    taxRate: cafe.taxRate 
+    taxRate: cafe.taxRate,
+    phone: cafe.phone
   });
 }
 
@@ -63,6 +65,17 @@ export async function PATCH(request: Request) {
   const body = await request.json().catch(() => null);
   const channel = body?.orderNotificationChannel;
   const taxRate = body?.taxRate;
+  const phoneInput = body?.phone;
+  let phone: string | null | undefined;
+  if (phoneInput !== undefined) {
+    if (phoneInput !== null && typeof phoneInput !== "string") {
+      return Response.json({ error: "VALIDATION_ERROR", message: "phone must be a valid phone number." }, { status: 400 });
+    }
+    if (typeof phoneInput === "string") {
+      phone = normalizePhone(phoneInput);
+      if (!phone) return Response.json({ error: "VALIDATION_ERROR", message: "phone must be a valid 10 to 15 digit phone number." }, { status: 400 });
+    } else phone = null;
+  }
 
   // Validate channel
   if (typeof channel !== "string" || !VALID_CHANNELS.includes(channel as typeof VALID_CHANNELS[number])) {
@@ -83,12 +96,13 @@ export async function PATCH(request: Request) {
   const prisma = getPrisma();
   const updated = await prisma.cafe.update({
     where: { id: cafeId },
-    data: { 
+    data: {
       orderNotificationChannel: channel as typeof VALID_CHANNELS[number],
-      taxRate: taxRate !== undefined ? Number(taxRate) : undefined 
+      taxRate: taxRate !== undefined ? Number(taxRate) : undefined,
+      phone
     },
-    select: { orderNotificationChannel: true, taxRate: true },
+    select: { orderNotificationChannel: true, taxRate: true, phone: true },
   });
 
-  return Response.json({ orderNotificationChannel: updated.orderNotificationChannel });
+  return Response.json({ orderNotificationChannel: updated.orderNotificationChannel, taxRate: updated.taxRate, phone: updated.phone });
 }

@@ -244,7 +244,7 @@ function SuccessPageContent() {
                 </span>
                 <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
                 </span>
               </div>
               <h3 className="font-heading font-bold text-lg text-foreground mt-1.5">
@@ -336,7 +336,7 @@ function SuccessPageContent() {
             </div>
 
             <div className="flex justify-between text-muted-foreground">
-              <span>GST / Taxes (5%)</span>
+              <span>GST / Taxes{order.cafe?.taxRate !== undefined ? ` (${order.cafe.taxRate}%)` : ''}</span>
               <span className="font-semibold text-foreground">
                 {formatPaiseToRupees(order.taxInPaise)}
               </span>

@@ -74,6 +74,7 @@ interface TrackedOrder {
   subtotalInPaise: number;
   taxInPaise: number;
   totalInPaise: number;
+  cafe?: { taxRate: number };
   createdAt: string;
   updatedAt?: string;
   items: Array<{
@@ -483,11 +484,13 @@ function TrackOrderContent() {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric',
+                    timeZone: 'Asia/Kolkata',
                   })}{' '}
                   at{' '}
                   {new Date(order.createdAt).toLocaleTimeString('en-IN', {
                     hour: '2-digit',
                     minute: '2-digit',
+                    timeZone: 'Asia/Kolkata',
                   })}
                 </p>
               </div>
@@ -549,7 +552,7 @@ function TrackOrderContent() {
                 <span className="font-semibold text-foreground">{formatPaiseToRupees(order.subtotalInPaise)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>GST (5%)</span>
+                <span>GST{order.cafe?.taxRate !== undefined ? ` (${order.cafe.taxRate}%)` : ''}</span>
                 <span className="font-semibold text-foreground">{formatPaiseToRupees(order.taxInPaise)}</span>
               </div>
               <div className="flex justify-between text-sm font-bold text-foreground pt-2 border-t border-border/30">

@@ -121,7 +121,7 @@ function formatTimeAgo(dateInput: string | Date): string {
   if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
   const diffInHours = Math.floor(diffInMinutes / 60);
   if (diffInHours < 24) return `${diffInHours}h ago`;
-  return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 function playNotificationChime() {
@@ -286,13 +286,13 @@ export default function AdminOrdersPage() {
   }, []);
 
   // Status update handler
-  const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus) => {
+  const handleStatusUpdate = async (orderId: string, newStatus: OrderStatus, paymentReceived = false) => {
     setUpdatingOrderId(orderId);
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, ...(paymentReceived ? { paymentReceived: true } : {}) }),
       });
 
       const data = await res.json();
@@ -888,7 +888,7 @@ export default function AdminOrdersPage() {
                         <span className="font-medium whitespace-nowrap">{formatTimeAgo(order.createdAt)}</span>
                         <span className="opacity-40">•</span>
                         <span className="whitespace-nowrap">
-                          {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {new Date(order.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}
                         </span>
                       </div>
                     </div>
@@ -1034,7 +1034,12 @@ export default function AdminOrdersPage() {
                         <Button
                           size="sm"
                           disabled={isUpdating}
-                          onClick={() => handleStatusUpdate(order.id, 'COMPLETED')}
+                          onClick={() => {
+                            const isCash = order.paymentMethod === 'CASH';
+                            if (!isCash || window.confirm('Confirm cash payment received and complete this order?')) {
+                              void handleStatusUpdate(order.id, 'COMPLETED', isCash);
+                            }
+                          }}
                           className="w-full rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20 h-9 transition-all active:scale-[0.98]"
                         >
                           <Check className="w-3.5 h-3.5" />

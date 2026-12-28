@@ -31,6 +31,7 @@ export default function SettingsPage() {
   const [isSaving, setIsSaving] = React.useState(false);
   const [forbidden, setForbidden] = React.useState(false);
   const [taxRate, setTaxRate] = React.useState<number | null>(null);
+  const [phone, setPhone] = React.useState('');
 
   React.useEffect(() => {
     fetch('/api/admin/settings')
@@ -42,12 +43,13 @@ export default function SettingsPage() {
         if (data.taxRate !== undefined) {
           setTaxRate(data.taxRate);
         }
+        setPhone(data.phone ?? '');
       })
       .catch(() => toast.error('Failed to load settings.'))
       .finally(() => setIsLoading(false));
   }, []);
 
-  const handleSave = async (newChannel: Channel) => {
+  const handleSave = async (newChannel: Channel = channel ?? 'BOTH') => {
     setIsSaving(true);
     try {
       const res = await fetch('/api/admin/settings', {
@@ -55,7 +57,8 @@ export default function SettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           orderNotificationChannel: newChannel,
-          taxRate: taxRate 
+          taxRate: taxRate,
+          phone
         }),
       });
 
@@ -68,7 +71,7 @@ export default function SettingsPage() {
       if (!res.ok) throw new Error('Failed to save.');
 
       setChannel(newChannel);
-      toast.success('Order notification setting updated.');
+      toast.success('Cafe settings updated.');
     } catch {
       toast.error('Failed to save setting. Please try again.');
     } finally {
@@ -112,6 +115,13 @@ export default function SettingsPage() {
         <p className="text-xs text-muted-foreground">
           Applied to all orders from this cafe
         </p>
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="cafePhone" className="block text-sm font-medium">WhatsApp phone number</label>
+        <Input id="cafePhone" type="tel" placeholder="+91 76204 13678" value={phone} onChange={(event) => setPhone(event.target.value)} className="rounded-lg border-border max-w-sm" />
+        <p className="text-xs text-muted-foreground">Used for this café’s customer WhatsApp links.</p>
+        <button type="button" disabled={isSaving || !channel} onClick={() => handleSave()} className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Save tax and phone</button>
       </div>
 
       {forbidden && (

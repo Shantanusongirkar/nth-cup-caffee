@@ -37,6 +37,7 @@ export async function PATCH(
       return auth;
     }
     const session = auth;
+    const role = (session.user as SessionUser | undefined)?.role;
     const cafeId = getSessionCafeId(session);
     if (!cafeId) {
       return Response.json(
@@ -61,6 +62,9 @@ export async function PATCH(
         { error: "VALIDATION_ERROR", message: "Product update is invalid.", details: parsed.errors },
         { status: 400 }
       );
+    }
+    if (role !== "OWNER" && parsed.data.priceInPaise !== undefined) {
+      return Response.json({ error: "FORBIDDEN", message: "Only owners can change product prices." }, { status: 403 });
     }
 
     const prisma = getPrisma();

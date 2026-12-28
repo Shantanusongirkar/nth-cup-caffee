@@ -191,31 +191,17 @@ export const menuItems: MenuItem[] = [
 ];
 
 /**
- * Fetches menu items from Neon PostgreSQL via /api/menu with fallback to local seed data.
+ * Fetches customer menu items from the café-scoped API. Seed data is only used by prisma/seed.ts.
  */
-export async function getMenuItems(cafeSlug: string = 'nth-cup-demo'): Promise<MenuItem[]> {
-  try {
-    const res = await fetch(`/api/menu?cafeSlug=${encodeURIComponent(cafeSlug)}`, {
+export async function getMenuItems(cafeSlug: string): Promise<MenuItem[]> {
+  const res = await fetch(`/api/menu?cafeSlug=${encodeURIComponent(cafeSlug)}`, {
       headers: { Accept: 'application/json' },
       cache: 'no-store',
     });
 
-    if (!res.ok) {
-      console.warn(`Menu API returned ${res.status}, falling back to static menu data.`);
-      return menuItems;
-    }
+  if (!res.ok) throw new Error(`Menu request failed (${res.status}).`);
 
-    const data = await res.json();
-    if (Array.isArray(data.items) && data.items.length > 0) {
-      return data.items;
-    }
-    if (Array.isArray(data) && data.length > 0) {
-      return data;
-    }
-
-    return menuItems;
-  } catch (error) {
-    console.warn('Network error fetching menu, falling back to static data:', error);
-    return menuItems;
-  }
+  const data = await res.json();
+  if (Array.isArray(data.items)) return data.items;
+  throw new Error('Menu response was invalid.');
 }

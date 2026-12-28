@@ -6,6 +6,7 @@ import { useCartStore } from '@/store/cart-store';
 import { ShoppingBag, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useMounted } from '@/hooks/use-mounted';
+import { formatPaiseToRupees } from '@/utils/whatsapp';
 
 export function StickyCartButton() {
   const getTotal = useCartStore((state) => state.getTotal);
@@ -33,7 +34,7 @@ export function StickyCartButton() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span>₹{total}</span>
+            <span>{formatPaiseToRupees(total)}</span>
             <ArrowRight className="w-4 h-4" />
           </div>
         </Button>

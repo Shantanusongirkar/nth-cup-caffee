@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { QuantitySelector } from '@/components/quantity-selector';
 import { toast } from 'sonner';
+import { formatPaiseToRupees } from '@/utils/whatsapp';
 
 interface MenuCardProps {
   item: MenuItem;
@@ -67,7 +68,7 @@ export function MenuCard({ item }: MenuCardProps) {
 
           <div className="absolute top-2 right-2">
             <span className="bg-background/90 backdrop-blur-md text-foreground font-bold text-xs px-2.5 py-1 rounded-full shadow-sm border border-border/40">
-              ₹{item.price}
+              {formatPaiseToRupees(item.priceInPaise ?? Math.round(item.price * 100))}
             </span>
           </div>
         </div>
@@ -88,7 +89,7 @@ export function MenuCard({ item }: MenuCardProps) {
       {/* Action Footer */}
       <div className="mt-4 pt-2 flex items-center justify-between border-t border-border/40">
         <span className="font-bold text-base text-foreground">
-          ₹{item.price}
+          {formatPaiseToRupees(item.priceInPaise ?? Math.round(item.price * 100))}
         </span>
 
         {!item.available ? (

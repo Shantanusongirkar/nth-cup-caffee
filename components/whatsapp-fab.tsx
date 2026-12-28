@@ -2,16 +2,24 @@
 
 import * as React from 'react';
 import { MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 export function WhatsAppFab() {
-  const rawPhone = process.env.NEXT_PUBLIC_CAFE_WHATSAPP_NUMBER || '919876543210';
-  const phone = rawPhone.replace(/\D/g, '');
-
+  const [phone, setPhone] = useState('');
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cafeSlug = params.get('cafe') || params.get('cafeSlug');
+    if (!cafeSlug) return;
+    fetch(`/api/cafe-settings?cafeSlug=${encodeURIComponent(cafeSlug)}`)
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => setPhone(typeof data?.phone === 'string' ? data.phone.replace(/\D/g, '') : ''))
+      .catch(() => setPhone(''));
+  }, []);
   if (!phone) return null;
 
   const handleFabClick = () => {
     const defaultMsg = encodeURIComponent('Hello Nth Cup Caffee! I have a question about your menu.');
-    window.open(`https://wa.me/${phone}?text=${defaultMsg}`, '_blank');
+    window.open(`https://wa.me/${phone.length === 10 ? `91${phone}` : phone}?text=${defaultMsg}`, '_blank');
   };
 
   return (

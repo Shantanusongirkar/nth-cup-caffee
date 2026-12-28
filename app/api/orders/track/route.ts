@@ -39,6 +39,7 @@ export async function GET(request: Request) {
       },
       take: 2,
       include: {
+        cafe: { select: { taxRate: true } },
         customer: { select: { id: true, name: true, phone: true } },
         items: {
           select: {
@@ -100,6 +101,7 @@ export async function GET(request: Request) {
           subtotalInPaise: order.subtotalInPaise,
           taxInPaise: order.taxInPaise,
           totalInPaise: order.totalInPaise,
+          cafe: { taxRate: order.cafe.taxRate },
           createdAt: order.createdAt,
           updatedAt: order.updatedAt,
           items: order.items,

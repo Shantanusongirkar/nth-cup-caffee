@@ -1,4 +1,5 @@
 import { OrderStatus } from "@/types";
+import { normalizePhone } from "@/lib/phone";
 
 type OrderTypeInput = "DINE_IN" | "PARCEL";
 
@@ -59,11 +60,11 @@ function optionalString(value: unknown, field: string, errors: string[], maxLeng
 const VALID_PAYMENT_METHODS = ["UPI", "CARD", "CASH", "PAYU"] as const;
 type PaymentMethodInput = (typeof VALID_PAYMENT_METHODS)[number];
 
-function parsePaymentMethod(value: unknown): PaymentMethodInput {
+function parsePaymentMethod(value: unknown): PaymentMethodInput | null {
   if (typeof value === "string" && (VALID_PAYMENT_METHODS as readonly string[]).includes(value)) {
     return value as PaymentMethodInput;
   }
-  return "CASH";
+  return null;
 }
 
 /** Parses untrusted JSON at the HTTP boundary into a typed order request. */
@@ -105,6 +106,7 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
   }
   const notes = optionalString(value.notes, "notes", errors, 1_000);
   const paymentMethod = parsePaymentMethod(value.paymentMethod);
+  if (!paymentMethod) errors.push(`paymentMethod must be one of: ${VALID_PAYMENT_METHODS.join(", ")}.`);
 
   let customer: CreateOrderInput["customer"] | undefined;
   if (!isRecord(value.customer)) {
@@ -126,9 +128,8 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
   if (explicitOrderType === "DINE_IN" && !tableNumber) {
     errors.push("tableNumber is required for dine-in orders.");
   }
-  if (explicitOrderType === "PARCEL") {
-    const digits = (customer?.phone ?? "").replace(/\D/g, "");
-    if (digits.length < 10) {
+  if (orderType === "PARCEL") {
+    if (!normalizePhone(customer?.phone ?? "")) {
       errors.push("A valid 10-digit phone number is required for parcel orders.");
     }
   }
@@ -169,7 +170,7 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
     });
   }
 
-  if (errors.length > 0 || !cafeSlug || !customer) {
+  if (errors.length > 0 || !cafeSlug || !customer || !paymentMethod) {
     return { success: false, errors };
   }
 
@@ -196,7 +197,9 @@ const VALID_STATUSES: readonly OrderStatus[] = [
 
 export function validateUpdateOrderStatusInput(
   value: unknown
-): { success: true; data: { status: OrderStatus } } | { success: false; errors: string[] } {
+):
+  | { success: true; data: { status: OrderStatus; paymentReceived: boolean } }
+  | { success: false; errors: string[] } {
   if (!isRecord(value)) {
     return { success: false, errors: ["Request body must be a JSON object."] };
   }
@@ -208,5 +211,8 @@ export function validateUpdateOrderStatusInput(
     };
   }
 
-  return { success: true, data: { status: value.status as OrderStatus } };
+  if (value.paymentReceived !== undefined && typeof value.paymentReceived !== "boolean") {
+    return { success: false, errors: ["paymentReceived must be a boolean."] };
+  }
+  return { success: true, data: { status: value.status as OrderStatus, paymentReceived: value.paymentReceived === true } };
 }

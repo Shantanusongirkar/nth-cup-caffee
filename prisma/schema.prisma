@@ -177,6 +177,7 @@ enum PaymentMethod {
   PAYU
 }
 
+
 enum OrderNotificationChannel {
   STAFF_PORTAL
   WHATSAPP

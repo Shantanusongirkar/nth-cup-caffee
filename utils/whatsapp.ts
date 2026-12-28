@@ -3,8 +3,7 @@ import { ServerOrder } from "@/types";
 const WHATSAPP_URL_CHAR_LIMIT = 1800;
 
 export function formatPaiseToRupees(paise: number): string {
-  const rupees = Math.round(paise / 100);
-  return `₹${rupees.toLocaleString("en-IN")}`;
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(paise / 100);
 }
 
 /**
@@ -40,7 +39,7 @@ export function generateWhatsAppMessageFromOrder(order: ServerOrder): string {
 
   lines.push(`*Subtotal:* ${formatPaiseToRupees(order.subtotalInPaise)}`);
   if (order.taxInPaise > 0) {
-    lines.push(`*Tax (5%):* ${formatPaiseToRupees(order.taxInPaise)}`);
+    lines.push(`*Tax${order.cafe?.taxRate !== undefined ? ` (${order.cafe.taxRate}%)` : ''}:* ${formatPaiseToRupees(order.taxInPaise)}`);
   }
   lines.push(`*Total Amount: ${formatPaiseToRupees(order.totalInPaise)}*`);
   lines.push(
@@ -96,11 +95,12 @@ export function buildWhatsAppUrlFromOrder(order: ServerOrder): {
   isTruncated: boolean;
 } {
   const fullMessage = generateWhatsAppMessageFromOrder(order);
-  const rawPhone = process.env.NEXT_PUBLIC_CAFE_WHATSAPP_NUMBER || "919876543210";
-  const phone = rawPhone.replace(/\D/g, "");
+  const rawPhone = order.cafe?.phone ?? '';
+  let phone = rawPhone.replace(/\D/g, "");
+  if (phone.length === 10) phone = `91${phone}`;
 
   const fullEncoded = encodeURIComponent(fullMessage);
-  const fullUrl = `https://wa.me/${phone}?text=${fullEncoded}`;
+  const fullUrl = phone ? `https://wa.me/${phone}?text=${fullEncoded}` : '';
 
   if (fullUrl.length <= WHATSAPP_URL_CHAR_LIMIT) {
     return { url: fullUrl, message: fullMessage, isTruncated: false };
@@ -108,7 +108,7 @@ export function buildWhatsAppUrlFromOrder(order: ServerOrder): {
 
   const truncatedMessage = generateTruncatedOrderMessage(order);
   const truncatedEncoded = encodeURIComponent(truncatedMessage);
-  const truncatedUrl = `https://wa.me/${phone}?text=${truncatedEncoded}`;
+  const truncatedUrl = phone ? `https://wa.me/${phone}?text=${truncatedEncoded}` : '';
 
   return { url: truncatedUrl, message: fullMessage, isTruncated: true };
 }

@@ -8,6 +8,7 @@ import { createRazorpayOrder, isRazorpayConfigured } from "@/lib/payments/razorp
 // CHANGED: India-time "start of today" helper (see lib/dates.ts)
 import { startOfTodayIST } from "@/lib/dates";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { calculateOrderTotals } from "@/lib/money";
 
 export const runtime = "nodejs";
 
@@ -22,8 +23,6 @@ function getSessionCafeId(session: Session | null | undefined): string | null {
   return user?.cafeId ?? null;
 }
 
-// Standard 5% tax rate for cafe dining items.
-const TAX_RATE = 0.05;
 
 class ApiError extends Error {
   constructor(
@@ -71,7 +70,7 @@ export async function POST(request: Request) {
     const order = await prisma.$transaction(async (tx) => {
       const cafe = await tx.cafe.findUnique({
         where: { slug: parsed.data.cafeSlug },
-        select: { id: true, name: true, phone: true },
+        select: { id: true, name: true, phone: true, taxRate: true },
       });
 
       if (!cafe) {
@@ -143,8 +142,7 @@ export async function POST(request: Request) {
         (sum, item) => sum + item.unitPriceInPaise * item.quantity,
         0
       );
-      const taxInPaise = Math.round(subtotalInPaise * TAX_RATE);
-      const totalInPaise = subtotalInPaise + taxInPaise;
+      const { taxInPaise, totalInPaise } = calculateOrderTotals(subtotalInPaise, cafe.taxRate);
 
       // Upsert or create customer
       const customer = parsed.data.customer.phone
@@ -185,6 +183,7 @@ export async function POST(request: Request) {
           items: { create: orderItems },
         },
         include: {
+          cafe: { select: { phone: true, taxRate: true } },
           customer: { select: { id: true, name: true, phone: true, email: true } },
           items: {
             select: {

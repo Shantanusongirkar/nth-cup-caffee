@@ -4,13 +4,14 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { CartStore, MenuItem } from '@/types';
 
-const TAX_RATE = 0.05; // 5% flat tax — placeholder to be replaced later
-
 export const useCartStore = create<CartStore>()(
   persist(
     (set, get) => ({
       items: [],
       tableNumber: '',
+      taxRate: 5,
+      cafeSlug: '',
+      orderType: 'PARCEL',
 
       addItem: (item: MenuItem) => {
         set((state) => {
@@ -61,7 +62,7 @@ export const useCartStore = create<CartStore>()(
       },
 
       clearCart: () => {
-        set({ items: [], tableNumber: '' });
+        set({ items: [] });
       },
 
       clearTableNumber: () => {
@@ -69,18 +70,29 @@ export const useCartStore = create<CartStore>()(
       },
 
       setTableNumber: (value: string) => {
-        set({ tableNumber: value.trim() });
+        set({ tableNumber: value.trim(), ...(value.trim() ? { orderType: 'DINE_IN' as const } : {}) });
+      },
+      setOrderType: (value) => set({ orderType: value, ...(value === 'PARCEL' ? { tableNumber: '' } : {}) }),
+      setCafeContext: (cafeSlug: string, taxRate: number, menuItems?: MenuItem[]) => {
+        const current = get().cafeSlug;
+        if (current !== cafeSlug && get().items.length > 0) set({ items: [], tableNumber: '', orderType: 'PARCEL' });
+        const menuById = new Map((menuItems ?? []).map((item) => [item.id, item]));
+        set((state) => ({
+          cafeSlug,
+          taxRate,
+          items: state.items.map((cartItem) => ({ ...cartItem, item: menuById.get(cartItem.item.id) ?? cartItem.item })),
+        }));
       },
 
       getSubtotal: () => {
         return get().items.reduce(
-          (sum, ci) => sum + ci.item.price * ci.quantity,
+          (sum, ci) => sum + (ci.item.priceInPaise ?? Math.round(ci.item.price * 100)) * ci.quantity,
           0
         );
       },
 
       getTax: () => {
-        return Math.round(get().getSubtotal() * TAX_RATE);
+        return Math.round(get().getSubtotal() * get().taxRate / 100);
       },
 
       getTotal: () => {
@@ -97,6 +109,9 @@ export const useCartStore = create<CartStore>()(
       partialize: (state) => ({
         items: state.items,
         tableNumber: state.tableNumber,
+        taxRate: state.taxRate,
+        cafeSlug: state.cafeSlug,
+        orderType: state.orderType,
       }),
     }
   )

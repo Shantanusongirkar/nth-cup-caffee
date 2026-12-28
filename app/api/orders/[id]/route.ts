@@ -67,7 +67,7 @@ export async function PATCH(
     const existingOrder = await prisma.order.findFirst({
       where: { id, cafeId },
       // CHANGED: also read paymentMethod and paymentStatus (needed below)
-      select: { id: true, paymentMethod: true, paymentStatus: true },
+      select: { id: true, status: true, paymentMethod: true, paymentStatus: true },
     });
 
     if (!existingOrder) {
@@ -77,19 +77,22 @@ export async function PATCH(
       );
     }
 
-    // CHANGED: a CASH order that is marked COMPLETED has been paid at the table,
-    // so mark it PAID too. UPI and card orders are marked paid by Razorpay, not here.
-    const shouldMarkCashPaid =
-      parsed.data.status === "COMPLETED" &&
-      existingOrder.paymentMethod === "CASH" &&
-      existingOrder.paymentStatus !== "PAID";
+    if (parsed.data.paymentReceived && existingOrder.paymentMethod !== "CASH") {
+      return Response.json({ error: "INVALID_PAYMENT_ACTION", message: "Staff cash receipt can only be recorded for cash orders." }, { status: 409 });
+    }
+    if (parsed.data.paymentReceived && existingOrder.status !== "CONFIRMED") {
+      return Response.json({ error: "INVALID_ORDER_STATE", message: "Confirm the order before recording cash receipt." }, { status: 409 });
+    }
+    const paymentStatus = parsed.data.paymentReceived ? "PAID" as const : existingOrder.paymentStatus;
+    if (parsed.data.status === "COMPLETED" && paymentStatus !== "PAID") {
+      return Response.json({ error: "PAYMENT_REQUIRED", message: "Only paid orders can be completed." }, { status: 409 });
+    }
 
     const updatedOrder = await prisma.order.update({
       where: { id },
       data: {
         status: parsed.data.status,
-        // CHANGED: only adds paymentStatus when the rule above is true
-        ...(shouldMarkCashPaid ? { paymentStatus: "PAID" as const } : {}),
+        ...(parsed.data.paymentReceived ? { paymentStatus: "PAID" as const } : {}),
       },
       include: {
         customer: { select: { id: true, name: true, phone: true, email: true } },

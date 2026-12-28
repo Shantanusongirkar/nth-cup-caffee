@@ -69,10 +69,10 @@ const STATUS_STYLE: Record<string, { label: string; bg: string; text: string; bo
 };
 
 function formatChartDate(dateStr: string, period: Period) {
-  const d = new Date(dateStr + 'T00:00:00');
-  if (period === 'today') return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-  if (period === 'week') return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
-  return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+  const d = new Date(`${dateStr}T00:00:00+05:30`);
+  if (period === 'today') return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+  if (period === 'week') return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
+  return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 interface Props { period: Period; isOwner: boolean; }

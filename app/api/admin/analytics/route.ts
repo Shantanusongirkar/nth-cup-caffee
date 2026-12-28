@@ -1,29 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/require-role';
 import { getPrisma } from '@/lib/prisma';
+import { istDateKey, istHour, istPeriodBounds } from '@/lib/dates';
 
 function periodBounds(period: string): { start: Date; end: Date } {
-  const now = new Date();
-  const end = new Date(now);
-  end.setHours(23, 59, 59, 999);
-
-  if (period === 'week') {
-    const start = new Date(now);
-    start.setDate(now.getDate() - 6);
-    start.setHours(0, 0, 0, 0);
-    return { start, end };
-  }
-  if (period === 'month') {
-    const start = new Date(now);
-    start.setDate(now.getDate() - 29);
-    start.setHours(0, 0, 0, 0);
-    return { start, end };
-  }
-  // year
-  const start = new Date(now);
-  start.setFullYear(now.getFullYear() - 1);
-  start.setHours(0, 0, 0, 0);
-  return { start, end };
+  return istPeriodBounds(period === 'week' ? 7 : period === 'year' ? 365 : 30);
 }
 
 export async function GET(req: NextRequest) {
@@ -44,7 +25,7 @@ export async function GET(req: NextRequest) {
   const [completedOrders, allPeriodOrders, categoryItems] = await Promise.all([
     // Completed orders for revenue charts
     prisma.order.findMany({
-      where: { cafeId, status: 'COMPLETED', createdAt: { gte: start, lte: end } },
+      where: { cafeId, status: 'COMPLETED', paymentStatus: 'PAID', createdAt: { gte: start, lte: end } },
       select: { totalInPaise: true, createdAt: true },
     }),
     // All orders for status breakdown + peak hours
@@ -54,7 +35,7 @@ export async function GET(req: NextRequest) {
     }),
     // Category breakdown via order items
     prisma.orderItem.findMany({
-      where: { order: { cafeId, status: 'COMPLETED', createdAt: { gte: start, lte: end } } },
+      where: { order: { cafeId, status: 'COMPLETED', paymentStatus: 'PAID', createdAt: { gte: start, lte: end } } },
       select: { quantity: true, unitPriceInPaise: true, product: { select: { category: true } } },
     }),
   ]);
@@ -62,16 +43,16 @@ export async function GET(req: NextRequest) {
   // Daily revenue chart
   const dailyMap = new Map<string, { revenueInPaise: number; orderCount: number }>();
   for (const o of completedOrders) {
-    const key = o.createdAt.toISOString().slice(0, 10);
+    const key = istDateKey(o.createdAt);
     const prev = dailyMap.get(key) ?? { revenueInPaise: 0, orderCount: 0 };
     dailyMap.set(key, { revenueInPaise: prev.revenueInPaise + o.totalInPaise, orderCount: prev.orderCount + 1 });
   }
   const dailyChart: { date: string; revenueInPaise: number; orderCount: number }[] = [];
   const cursor = new Date(start);
   while (cursor <= end) {
-    const key = cursor.toISOString().slice(0, 10);
+    const key = istDateKey(cursor);
     dailyChart.push({ date: key, ...(dailyMap.get(key) ?? { revenueInPaise: 0, orderCount: 0 }) });
-    cursor.setDate(cursor.getDate() + 1);
+    cursor.setTime(cursor.getTime() + 86400000);
   }
 
   // Status breakdown
@@ -87,7 +68,7 @@ export async function GET(req: NextRequest) {
   // Peak hours
   const hourMap = new Map<number, number>();
   for (const o of allPeriodOrders) {
-    const hour = new Date(o.createdAt).getHours();
+    const hour = istHour(o.createdAt);
     hourMap.set(hour, (hourMap.get(hour) ?? 0) + 1);
   }
   const peakHours = Array.from({ length: 24 }, (_, h) => ({

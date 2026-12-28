@@ -5,6 +5,7 @@ export interface MenuItem {
   name: string;
   description: string;
   price: number;
+  priceInPaise?: number;
   image?: string;
   category: MenuCategory;
   available: boolean;
@@ -12,6 +13,7 @@ export interface MenuItem {
 
 export type MenuCategory = 'coffee' | 'tea' | 'snacks' | 'desserts';
 export type PaymentMethod = 'UPI' | 'CARD' | 'CASH' | 'PAYU';
+export type OrderType = 'DINE_IN' | 'PARCEL';
 
 
 
@@ -31,6 +33,11 @@ export interface OrderDetails {
 export interface CartStore {
   items: CartItem[];
   tableNumber?: string;
+  taxRate: number;
+  cafeSlug: string;
+  setCafeContext: (cafeSlug: string, taxRate: number, menuItems?: MenuItem[]) => void;
+  orderType: OrderType;
+  setOrderType: (value: OrderType) => void;
   addItem: (item: MenuItem) => void;
   removeItem: (itemId: string) => void;
   increaseQuantity: (itemId: string) => void;
@@ -80,7 +87,6 @@ export interface ServerOrder {
   qrExpiresAt?: string | Date | null;
   payment?: { keyId?: string | null; orderId?: string | null };
   tableNumber?: string | null;
-  orderType?: 'DINE_IN' | 'PARCEL';
   notes?: string | null;
   subtotalInPaise: number;
   taxInPaise: number;
@@ -88,6 +94,8 @@ export interface ServerOrder {
   createdAt: string | Date;
   updatedAt?: string | Date;
   items: ServerOrderItem[];
+  orderType?: OrderType;
+  cafe?: { phone?: string | null; taxRate?: number };
 }
 
 export interface AdminOrderStats {

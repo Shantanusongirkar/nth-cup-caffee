@@ -87,7 +87,7 @@ export function AdminShell({ children, userName, userEmail, userRole }: AdminShe
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => item.href !== '/admin/staff' || userRole === 'OWNER').concat(userRole === 'OWNER' ? [{ href: '/admin/staff', label: 'Staff', icon: Users }] : []).map((item) => {
             const Icon = item.icon;
             const active = isActive(item);
             return (

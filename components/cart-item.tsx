@@ -4,6 +4,7 @@ import * as React from 'react';
 import Image from 'next/image';
 import { CartItem as CartItemType } from '@/types';
 import { useCartStore } from '@/store/cart-store';
+import { formatPaiseToRupees } from '@/utils/whatsapp';
 import { QuantitySelector } from '@/components/quantity-selector';
 import { Trash2, Coffee } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,7 +20,7 @@ export function CartItem({ cartItem, compact = false }: CartItemProps) {
   const removeItem = useCartStore((state) => state.removeItem);
 
   const { item, quantity } = cartItem;
-  const lineTotal = item.price * quantity;
+  const lineTotal = (item.priceInPaise ?? Math.round(item.price * 100)) * quantity;
 
   return (
     <div className="flex items-center gap-3 py-3 border-b border-border/40 last:border-0">
@@ -44,7 +45,7 @@ export function CartItem({ cartItem, compact = false }: CartItemProps) {
       {/* Details */}
       <div className="flex-1 min-w-0">
         <h4 className="font-semibold text-sm text-foreground truncate">{item.name}</h4>
-        <p className="text-xs text-muted-foreground">₹{item.price} each</p>
+        <p className="text-xs text-muted-foreground">{formatPaiseToRupees(item.priceInPaise ?? Math.round(item.price * 100))} each</p>
       </div>
 
       {/* Controls & Total */}
@@ -57,7 +58,7 @@ export function CartItem({ cartItem, compact = false }: CartItemProps) {
         />
 
         <div className="text-right min-w-[50px]">
-          <span className="font-bold text-sm text-foreground block">₹{lineTotal}</span>
+          <span className="font-bold text-sm text-foreground block">{formatPaiseToRupees(lineTotal)}</span>
         </div>
 
         {!compact && (

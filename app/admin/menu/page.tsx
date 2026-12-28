@@ -173,7 +173,7 @@ export default function AdminMenuPage() {
     setFormErrors([]);
 
     const pricePaise = Math.round(parseFloat(form.priceInRupees) * 100);
-    if (!pricePaise || pricePaise < 1) {
+    if (isOwner && (!pricePaise || pricePaise < 1)) {
       setFormErrors(['Price must be a positive number (minimum ₹0.01).']);
       setIsSubmitting(false);
       return;
@@ -183,10 +183,10 @@ export default function AdminMenuPage() {
       sku: form.sku,
       name: form.name,
       description: form.description,
-      priceInPaise: pricePaise,
       category: form.category,
       isAvailable: form.isAvailable,
     };
+    if (isOwner) payload.priceInPaise = pricePaise;
     if (form.imageUrl.trim()) {
       payload.imageUrl = form.imageUrl.trim();
     }
@@ -404,7 +404,7 @@ export default function AdminMenuPage() {
               <ExternalLink className="w-3 h-3" />
             </Button>
           </Link>
-          <Button size="sm" onClick={openCreateSheet} className="rounded-full gap-1.5 text-xs font-semibold">
+          <Button size="sm" onClick={openCreateSheet} disabled={!isOwner} className="rounded-full gap-1.5 text-xs font-semibold">
             <Plus className="w-3.5 h-3.5" />
             <span>Add Product</span>
           </Button>
@@ -587,14 +587,14 @@ export default function AdminMenuPage() {
                     >
                       {product.isAvailable ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                     </Button>
-                    <Button
+                    {isOwner && <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => openEditSheet(product)}
                       className="rounded-xl text-xs font-semibold gap-1 text-muted-foreground hover:text-foreground"
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                    </Button>
+                    </Button>}
                     {isOwner && (
                       <Button
                         size="sm"
@@ -647,7 +647,7 @@ export default function AdminMenuPage() {
                   className="rounded-xl text-xs font-mono"
                 />
               </div>
-              <div className="space-y-1.5">
+              {isOwner && <div className="space-y-1.5">
                 <Label htmlFor="priceInRupees" className="text-xs font-semibold">Price (rupees) *</Label>
                 <Input
                   id="priceInRupees"
@@ -661,7 +661,7 @@ export default function AdminMenuPage() {
                   disabled={isSubmitting}
                   className="rounded-xl text-xs"
                 />
-              </div>
+              </div>}
             </div>
 
             <div className="space-y-1.5">

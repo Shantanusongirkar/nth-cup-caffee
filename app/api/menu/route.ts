@@ -6,12 +6,13 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const cafeSlug = searchParams.get("cafeSlug") || "nth-cup-demo";
+    const cafeSlug = searchParams.get("cafeSlug");
+    if (!cafeSlug) return Response.json({ error: "cafeSlug is required." }, { status: 400 });
 
     const prisma = getPrisma();
     const cafe = await prisma.cafe.findUnique({
       where: { slug: cafeSlug },
-      select: { id: true, name: true },
+      select: { id: true, name: true, taxRate: true, phone: true },
     });
 
     if (!cafe) {
@@ -40,13 +41,14 @@ export async function GET(request: Request) {
       id: product.sku,
       name: product.name,
       description: product.description,
-      price: Math.round(product.priceInPaise / 100),
+        price: product.priceInPaise / 100,
+        priceInPaise: product.priceInPaise,
       image: product.imageUrl ?? undefined,
       category: product.category as MenuCategory,
       available: product.isAvailable,
     }));
 
-    return Response.json({ items, cafeName: cafe.name }, { status: 200 });
+    return Response.json({ items, cafeName: cafe.name, cafeSlug, taxRate: cafe.taxRate, phone: cafe.phone }, { status: 200 });
   } catch (error) {
     console.error("Failed to fetch menu items:", error);
     return Response.json(

@@ -10,11 +10,10 @@ import {
   paiseToPayuAmount,
   sanitizePayuField,
 } from "@/lib/payments/payu";
+import { calculateOrderTotals } from "@/lib/money";
 
 export const runtime = "nodejs";
 
-// Standard 5% tax rate matching /api/orders.
-const TAX_RATE = 0.05;
 
 class ApiError extends Error {
   constructor(
@@ -101,7 +100,7 @@ export async function POST(request: Request) {
     const order = await prisma.$transaction(async (tx) => {
       const cafe = await tx.cafe.findUnique({
         where: { slug: parsed.data.cafeSlug },
-        select: { id: true, name: true, phone: true },
+        select: { id: true, name: true, phone: true, taxRate: true },
       });
 
       if (!cafe) {
@@ -171,8 +170,7 @@ export async function POST(request: Request) {
         (sum, item) => sum + item.unitPriceInPaise * item.quantity,
         0
       );
-      const taxInPaise = Math.round(subtotalInPaise * TAX_RATE);
-      const totalInPaise = subtotalInPaise + taxInPaise;
+      const { taxInPaise, totalInPaise } = calculateOrderTotals(subtotalInPaise, cafe.taxRate);
 
       if (totalInPaise <= 0) {
         throw new ApiError(400, "Order total must be greater than zero.");
@@ -211,6 +209,7 @@ export async function POST(request: Request) {
           items: { create: orderItems },
         },
         include: {
+          cafe: { select: { phone: true, taxRate: true } },
           customer: { select: { id: true, name: true, phone: true, email: true } },
           items: {
             select: {

@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useCartStore } from '@/store/cart-store';
 import { CartItem } from '@/components/cart-item';
+import { formatPaiseToRupees } from '@/utils/whatsapp';
 import {
   Sheet,
   SheetContent,
@@ -75,7 +76,7 @@ export function CartDrawer({ open, onOpenChange }: CartDrawerProps) {
           <SheetFooter className="p-4 border-t border-border/40 bg-muted/30 flex flex-col gap-3 sm:flex-col">
             <div className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground font-medium">Subtotal</span>
-              <span className="font-bold text-base text-foreground">₹{subtotal}</span>
+              <span className="font-bold text-base text-foreground">{formatPaiseToRupees(subtotal)}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 pt-1">

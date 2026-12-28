@@ -1,28 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/require-role';
 import { getPrisma } from '@/lib/prisma';
+import { istDateKey, istPeriodBounds } from '@/lib/dates';
+import { serializeTopProducts } from '@/lib/analytics';
 
 function periodBounds(period: string): { start: Date; end: Date } {
-  const now = new Date();
-  const end = new Date(now);
-  end.setHours(23, 59, 59, 999);
-
-  if (period === 'today') {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    return { start, end };
-  }
-  if (period === 'week') {
-    const start = new Date(now);
-    start.setDate(now.getDate() - 6);
-    start.setHours(0, 0, 0, 0);
-    return { start, end };
-  }
-  // month (default)
-  const start = new Date(now);
-  start.setDate(now.getDate() - 29);
-  start.setHours(0, 0, 0, 0);
-  return { start, end };
+  return istPeriodBounds(period === 'today' ? 1 : period === 'week' ? 7 : 30);
 }
 
 export async function GET(req: NextRequest) {
@@ -55,7 +38,7 @@ export async function GET(req: NextRequest) {
     }),
     // Completed orders in period (for revenue)
     prisma.order.aggregate({
-      where: { cafeId, status: 'COMPLETED', createdAt: { gte: start, lte: end } },
+      where: { cafeId, status: 'COMPLETED', paymentStatus: 'PAID', createdAt: { gte: start, lte: end } },
       _sum: { totalInPaise: true },
       _count: { id: true },
     }),
@@ -74,16 +57,23 @@ export async function GET(req: NextRequest) {
       },
     }),
     // Top products by quantity sold (all time scoped to cafe)
-    prisma.orderItem.groupBy({
-      by: ['productId', 'productName'],
-      where: { order: { cafeId, status: 'COMPLETED' } },
-      _sum: { quantity: true, unitPriceInPaise: true },
-      orderBy: { _sum: { quantity: 'desc' } },
-      take: 6,
-    }),
+    prisma.$queryRaw<Array<{ productId: string; productName: string; unitsSold: bigint; revenueInPaise: bigint }>>`
+      SELECT oi."productId", p."name" AS "productName",
+        SUM(oi."quantity")::bigint AS "unitsSold",
+        SUM(oi."unitPriceInPaise"::bigint * oi."quantity"::bigint) AS "revenueInPaise"
+      FROM "OrderItem" oi
+      INNER JOIN "Order" o ON o."id" = oi."orderId"
+      INNER JOIN "Product" p ON p."id" = oi."productId" AND p."cafeId" = o."cafeId"
+      WHERE o."cafeId" = ${cafeId}
+        AND o."status" = 'COMPLETED'::"OrderStatus"
+        AND o."paymentStatus" = 'PAID'::"OrderPaymentStatus"
+      GROUP BY oi."productId", p."name"
+      ORDER BY SUM(oi."quantity") DESC, SUM(oi."unitPriceInPaise"::bigint * oi."quantity"::bigint) DESC
+      LIMIT 6
+    `,
     // Daily revenue for chart
     prisma.order.findMany({
-      where: { cafeId, status: 'COMPLETED', createdAt: { gte: start, lte: end } },
+      where: { cafeId, status: 'COMPLETED', paymentStatus: 'PAID', createdAt: { gte: start, lte: end } },
       select: { totalInPaise: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     }),
@@ -96,7 +86,7 @@ export async function GET(req: NextRequest) {
   // Group daily revenue by date
   const dailyMap = new Map<string, { revenueInPaise: number; orderCount: number }>();
   for (const o of dailyRevenue) {
-    const dateKey = o.createdAt.toISOString().slice(0, 10);
+    const dateKey = istDateKey(o.createdAt);
     const existing = dailyMap.get(dateKey) ?? { revenueInPaise: 0, orderCount: 0 };
     dailyMap.set(dateKey, {
       revenueInPaise: existing.revenueInPaise + o.totalInPaise,
@@ -107,26 +97,27 @@ export async function GET(req: NextRequest) {
   const dailyChart: { date: string; revenueInPaise: number; orderCount: number }[] = [];
   const cursor = new Date(start);
   while (cursor <= end) {
-    const key = cursor.toISOString().slice(0, 10);
+    const key = istDateKey(cursor);
     dailyChart.push({ date: key, ...(dailyMap.get(key) ?? { revenueInPaise: 0, orderCount: 0 }) });
-    cursor.setDate(cursor.getDate() + 1);
+    cursor.setTime(cursor.getTime() + 86400000);
   }
 
   // Enrich top products with image from product table
-  const productIds = topProducts.map((p) => p.productId);
+  const topProductRows = serializeTopProducts(topProducts);
+  const productIds = topProductRows.map((p) => p.productId);
   const productDetails = await prisma.product.findMany({
     where: { id: { in: productIds } },
     select: { id: true, imageUrl: true, category: true },
   });
   const productDetailMap = new Map(productDetails.map((p) => [p.id, p]));
 
-  const topProductsEnriched = topProducts.map((p) => ({
+  const topProductsEnriched = topProductRows.map((p) => ({
     productId: p.productId,
     productName: p.productName,
     imageUrl: productDetailMap.get(p.productId)?.imageUrl ?? null,
     category: productDetailMap.get(p.productId)?.category ?? '',
-    unitsSold: p._sum.quantity ?? 0,
-    revenueInPaise: (p._sum.unitPriceInPaise ?? 0) * (p._sum.quantity ?? 0),
+    unitsSold: p.unitsSold,
+    revenueInPaise: p.revenueInPaise,
   }));
 
   const recentOrdersSerialized = recentOrders.map((o) => ({

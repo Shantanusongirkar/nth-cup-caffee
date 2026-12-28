@@ -17,13 +17,13 @@ async function main() {
     where: { slug: "nth-cup-demo" },
     update: {
       name: "Nth Cup Caffee",
-      phone: "+91 98765 43210",
+      phone: "+91 76204 13678",
       address: "123 Artisanal Brews Street, Bangalore",
     },
     create: {
       name: "Nth Cup Caffee",
       slug: "nth-cup-demo",
-      phone: "+91 98765 43210",
+      phone: "+91 76204 13678",
       address: "123 Artisanal Brews Street, Bangalore",
     },
   });

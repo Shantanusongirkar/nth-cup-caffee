@@ -33,10 +33,10 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 function formatChartDate(dateStr: string, period: Period) {
-  const d = new Date(dateStr + 'T00:00:00');
-  if (period === 'week') return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' });
-  if (period === 'year') return d.toLocaleDateString('en-IN', { month: 'short' });
-  return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
+  const d = new Date(`${dateStr}T00:00:00+05:30`);
+  if (period === 'week') return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
+  if (period === 'year') return d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' });
+  return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 function hourLabel(h: number) {

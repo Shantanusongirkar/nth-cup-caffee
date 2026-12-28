@@ -9,7 +9,7 @@ import { MenuGrid } from '@/components/menu-grid';
 import { Coffee, Sparkles } from 'lucide-react';
 
 export default function HomePage() {
-  const { items, isLoading } = useMenu();
+  const { items, isLoading, error, retry } = useMenu();
   const [selectedCategory, setSelectedCategory] = React.useState<MenuCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = React.useState('');
 
@@ -81,11 +81,12 @@ export default function HomePage() {
           )}
         </div>
 
-        <MenuGrid
-          items={filteredItems}
-          isLoading={isLoading}
-          onClearFilters={clearFilters}
-        />
+        {error ? (
+          <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
+            <p className="text-sm text-destructive">Menu unavailable. {error}</p>
+            <button className="rounded-full border px-5 py-2 text-sm" onClick={retry}>Retry</button>
+          </div>
+        ) : <MenuGrid items={filteredItems} isLoading={isLoading} onClearFilters={clearFilters} />}
       </section>
     </div>
   );
