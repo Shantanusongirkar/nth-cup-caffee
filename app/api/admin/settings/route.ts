@@ -3,6 +3,7 @@ import { getPrisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/require-role";
 import type { Session } from "next-auth";
 import { normalizePhone } from "@/lib/phone";
+import { featuresFor } from "@/lib/entitlements";
 
 export const runtime = "nodejs";
 
@@ -33,17 +34,19 @@ export async function GET() {
   const prisma = getPrisma();
   const cafe = await prisma.cafe.findUnique({
     where: { id: cafeId },
-    select: { orderNotificationChannel: true, taxRate: true, phone: true },
+    select: { orderNotificationChannel: true, taxRate: true, phone: true, planTier: true },
   });
 
   if (!cafe) {
     return Response.json({ error: "NOT_FOUND" }, { status: 404 });
   }
 
-  return Response.json({ 
+  return Response.json({
     orderNotificationChannel: cafe.orderNotificationChannel,
     taxRate: cafe.taxRate,
-    phone: cafe.phone
+    phone: cafe.phone,
+    planTier: cafe.planTier,
+    features: featuresFor(cafe.planTier),
   });
 }
 
