@@ -1,4 +1,5 @@
 import { getPrisma } from "@/lib/prisma";
+import { featuresFor } from "@/lib/entitlements";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,7 @@ export async function GET(request: Request) {
   const prisma = getPrisma();
   const cafe = await prisma.cafe.findUnique({
     where: { slug: cafeSlug },
-    select: { orderNotificationChannel: true, phone: true },
+    select: { orderNotificationChannel: true, phone: true, planTier: true },
   });
 
   if (!cafe) {
@@ -19,5 +20,10 @@ export async function GET(request: Request) {
     return Response.json({ error: "NOT_FOUND" }, { status: 404 });
   }
 
-  return Response.json({ orderNotificationChannel: cafe.orderNotificationChannel, phone: cafe.phone });
+  return Response.json({
+    orderNotificationChannel: cafe.orderNotificationChannel,
+    phone: cafe.phone,
+    planTier: cafe.planTier,
+    features: featuresFor(cafe.planTier),
+  });
 }

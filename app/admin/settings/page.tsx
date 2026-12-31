@@ -4,6 +4,8 @@ import * as React from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input';
 import { Loader2, Settings as SettingsIcon } from 'lucide-react';
+import { UpgradeCard } from '@/components/premium-lock';
+import type { PlanTier } from '@/lib/entitlements';
 
 type Channel = 'STAFF_PORTAL' | 'WHATSAPP' | 'BOTH';
 
@@ -32,6 +34,7 @@ export default function SettingsPage() {
   const [forbidden, setForbidden] = React.useState(false);
   const [taxRate, setTaxRate] = React.useState<number | null>(null);
   const [phone, setPhone] = React.useState('');
+  const [planTier, setPlanTier] = React.useState<PlanTier | null>(null);
 
   React.useEffect(() => {
     fetch('/api/admin/settings')
@@ -44,6 +47,7 @@ export default function SettingsPage() {
           setTaxRate(data.taxRate);
         }
         setPhone(data.phone ?? '');
+        setPlanTier(data.planTier ?? null);
       })
       .catch(() => toast.error('Failed to load settings.'))
       .finally(() => setIsLoading(false));
@@ -89,6 +93,13 @@ export default function SettingsPage() {
         <SettingsIcon className="w-5 h-5 text-primary" />
         <h1 className="font-heading font-extrabold text-2xl text-foreground">Order Settings</h1>
       </div>
+
+      {planTier && (
+        <p className="text-sm">
+          Current plan: <strong>{planTier === 'PREMIUM' ? 'Premium' : 'Basic'}</strong>
+        </p>
+      )}
+      {planTier === 'BASIC' && <UpgradeCard />}
 
       {/* Tax Rate Section */}
       <div className="space-y-4">

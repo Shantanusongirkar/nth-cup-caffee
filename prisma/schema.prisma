@@ -23,6 +23,7 @@ model Cafe {
   products  Product[]
   tables    CafeTable[]
   users     User[]
+  planTier  PlanTier  @default(BASIC)
 }
 
 model User {
@@ -187,4 +188,9 @@ enum OrderNotificationChannel {
 enum OrderType {
   DINE_IN
   PARCEL
+}
+
+enum PlanTier {
+  BASIC
+  PREMIUM
 }
