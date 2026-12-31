@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/require-role";
 import { getPrisma } from "@/lib/prisma";
 import { validateUpdateProductInput } from "@/lib/product-validation";
+import { parseExtras, checkExtras } from "@/lib/product-extras";
 
 export const runtime = "nodejs";
 
@@ -67,6 +68,16 @@ export async function PATCH(
       return Response.json({ error: "FORBIDDEN", message: "Only owners can change product prices." }, { status: 403 });
     }
 
+    const extras = parseExtras(body);
+    if (extras.errors.length) {
+      return Response.json(
+        { error: "VALIDATION_ERROR", message: extras.errors[0], details: extras.errors },
+        { status: 400 }
+      );
+    }
+    const blocked = await checkExtras(cafeId, extras.data);
+    if (blocked) return blocked;
+
     const prisma = getPrisma();
 
     // Verify the product belongs to this cafe
@@ -99,7 +110,7 @@ export async function PATCH(
 
     const product = await prisma.product.update({
       where: { id },
-      data: parsed.data,
+      data: { ...parsed.data, ...extras.data },
       select: {
         id: true,
         cafeId: true,
@@ -110,6 +121,10 @@ export async function PATCH(
         imageUrl: true,
         category: true,
         isAvailable: true,
+        isVeg: true,
+        calories: true,
+        allergens: true,
+        badge: true,
         createdAt: true,
         updatedAt: true,
       },

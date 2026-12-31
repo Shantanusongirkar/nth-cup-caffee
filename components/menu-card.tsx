@@ -66,6 +66,12 @@ export function MenuCard({ item }: MenuCardProps) {
             </div>
           )}
 
+          {item.badge && (
+            <span className="absolute top-2 left-2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground">
+              {{ BESTSELLER: 'Bestseller', MUST_TRY: 'Must Try', NEW: 'New' }[item.badge]}
+            </span>
+          )}
+
           <div className="absolute top-2 right-2">
             <span className="bg-background/90 backdrop-blur-md text-foreground font-bold text-xs px-2.5 py-1 rounded-full shadow-sm border border-border/40">
               {formatPaiseToRupees(item.priceInPaise ?? Math.round(item.price * 100))}
@@ -75,7 +81,18 @@ export function MenuCard({ item }: MenuCardProps) {
 
         {/* Info */}
         <div className="space-y-1">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-start gap-2">
+            {item.isVeg != null && (
+              <span
+                role="img"
+                aria-label={item.isVeg ? 'Veg' : 'Non-veg'}
+                className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center border ${
+                  item.isVeg ? 'border-green-600' : 'border-red-600'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${item.isVeg ? 'bg-green-600' : 'bg-red-600'}`} />
+              </span>
+            )}
             <h3 className="font-heading font-bold text-base text-foreground line-clamp-1 group-hover:text-primary transition-colors">
               {item.name}
             </h3>
@@ -83,6 +100,16 @@ export function MenuCard({ item }: MenuCardProps) {
           <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
             {item.description}
           </p>
+          {(item.calories != null || !!item.allergens?.length) && (
+            <p className="text-[11px] text-muted-foreground">
+              {[
+                item.calories != null ? `${item.calories} kcal` : '',
+                item.allergens?.length ? `Contains: ${item.allergens.join(', ')}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
         </div>
       </div>
 

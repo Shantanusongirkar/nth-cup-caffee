@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/require-role";
 import { getPrisma } from "@/lib/prisma";
 import { validateCreateProductInput } from "@/lib/product-validation";
+import { parseExtras, checkExtras } from "@/lib/product-extras";
 
 export const runtime = "nodejs";
 
