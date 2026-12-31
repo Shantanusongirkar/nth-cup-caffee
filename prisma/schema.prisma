@@ -91,6 +91,11 @@ model Order {
   razorpayQrId      String?   @unique
   payuTxnId         String?   @unique
   payuPaymentId     String?
+  upiIntentTxnId    String?   @unique
+  upiIntentVerifiedAt DateTime?
+  upiIntentVerifiedByUserId String?
+  idempotencyKey    String?   @unique
+  requestFingerprint String?
   qrExpiresAt       DateTime?
   qrIssueCount      Int       @default(0)
   orderType         OrderType         @default(DINE_IN)
@@ -177,6 +182,7 @@ enum OrderPaymentStatus {
 
 enum PaymentMethod {
   UPI
+  UPI_INTENT
   CARD
   CASH
   PAYU

@@ -29,12 +29,18 @@ export async function markOrderPaid(opts: {
 
   const order = await prisma.order.findUnique({
     where: { id: opts.orderId },
-    select: { id: true, totalInPaise: true, paymentStatus: true },
+    select: { id: true, totalInPaise: true, paymentStatus: true, paymentMethod: true },
   });
 
   if (!order) return { ok: false, alreadyPaid: false, reason: "NOT_FOUND" };
   if (order.paymentStatus === "PAID") {
     return { ok: true, alreadyPaid: true };
+  }
+  // This marker is only for captured Razorpay QR payments. In particular, a
+  // manual UPI intent order must be verified by café staff, never by a public
+  // QR reconciliation or dev simulation path.
+  if (order.paymentMethod !== "UPI") {
+    return { ok: false, alreadyPaid: false, reason: "NOT_UNPAID" };
   }
   if (opts.amountInPaise !== order.totalInPaise) {
     return { ok: false, alreadyPaid: false, reason: "AMOUNT_MISMATCH" };
@@ -43,6 +49,7 @@ export async function markOrderPaid(opts: {
   const updated = await prisma.order.updateMany({
     where: {
       id: opts.orderId,
+      paymentMethod: "UPI",
       paymentStatus: { not: "PAID" },
     },
     data: {

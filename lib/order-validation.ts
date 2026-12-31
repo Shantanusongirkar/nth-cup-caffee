@@ -10,7 +10,8 @@ export interface CreateOrderInput {
   orderType: OrderTypeInput;
   tableNumber?: string;
   notes?: string;
-  paymentMethod: "UPI" | "CARD" | "CASH" | "PAYU";
+  paymentMethod: "UPI" | "UPI_INTENT" | "CARD" | "CASH" | "PAYU";
+  idempotencyKey?: string;
 }
 
 type ValidationResult =
@@ -57,7 +58,7 @@ function optionalString(value: unknown, field: string, errors: string[], maxLeng
   return trimmed || undefined;
 }
 
-const VALID_PAYMENT_METHODS = ["UPI", "CARD", "CASH", "PAYU"] as const;
+const VALID_PAYMENT_METHODS = ["UPI", "UPI_INTENT", "CARD", "CASH", "PAYU"] as const;
 type PaymentMethodInput = (typeof VALID_PAYMENT_METHODS)[number];
 
 function parsePaymentMethod(value: unknown): PaymentMethodInput | null {
@@ -107,6 +108,13 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
   const notes = optionalString(value.notes, "notes", errors, 1_000);
   const paymentMethod = parsePaymentMethod(value.paymentMethod);
   if (!paymentMethod) errors.push(`paymentMethod must be one of: ${VALID_PAYMENT_METHODS.join(", ")}.`);
+  let idempotencyKey: string | undefined;
+  if (value.idempotencyKey !== undefined) {
+    idempotencyKey = requiredString(value.idempotencyKey, "idempotencyKey", errors, 100);
+  }
+  if (paymentMethod === "UPI_INTENT" && !idempotencyKey) {
+    errors.push("idempotencyKey is required for UPI intent orders.");
+  }
 
   let customer: CreateOrderInput["customer"] | undefined;
   if (!isRecord(value.customer)) {
@@ -184,6 +192,7 @@ export function validateCreateOrderInput(value: unknown): ValidationResult {
       tableNumber: orderType === "PARCEL" ? undefined : tableNumber,
       notes,
       paymentMethod,
+      idempotencyKey,
     },
   };
 }

@@ -15,7 +15,7 @@ export interface MenuItem {
 
 export type MenuCategory = 'coffee' | 'tea' | 'snacks' | 'desserts';
 export type MenuBadge = 'BESTSELLER' | 'MUST_TRY' | 'NEW';
-export type PaymentMethod = 'UPI' | 'CARD' | 'CASH' | 'PAYU';
+export type PaymentMethod = 'UPI' | 'UPI_INTENT' | 'CARD' | 'CASH' | 'PAYU';
 export type OrderType = 'DINE_IN' | 'PARCEL';
 
 
@@ -87,6 +87,10 @@ export interface ServerOrder {
   razorpayQrId?: string | null;
   payuTxnId?: string | null;
   payuPaymentId?: string | null;
+  upiIntentTxnId?: string | null;
+  upiIntentVerifiedAt?: string | Date | null;
+  upiIntentVerifiedByUserId?: string | null;
+  upiIntent?: { url: string; vpa: string; transactionReference: string };
   qrExpiresAt?: string | Date | null;
   payment?: { keyId?: string | null; orderId?: string | null };
   tableNumber?: string | null;

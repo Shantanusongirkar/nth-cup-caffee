@@ -33,6 +33,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { buildCafeOrderPath, buildCafeOrderUrl } from '@/lib/cafe-order-url';
 
 interface CafeInfo {
   id: string;
@@ -58,12 +59,6 @@ export default function AdminTablesPage() {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
-
-  const origin = React.useSyncExternalStore(
-    () => () => {},
-    () => window.location.origin,
-    () => ''
-  );
 
   // Single-table sheet state
   const [addSheetOpen, setAddSheetOpen] = React.useState(false);
@@ -126,15 +121,11 @@ export default function AdminTablesPage() {
     };
   }, []);
 
-  const buildOrderPath = (tableNumber: number) => {
-    const slug = cafe?.slug || 'nth-cup-demo';
-    return `/?cafeSlug=${encodeURIComponent(slug)}&table=${tableNumber}`;
-  };
-
-  const buildOrderUrl = (tableNumber: number) => {
-    const path = buildOrderPath(tableNumber);
-    return origin ? `${origin}${path}` : path;
-  };
+  const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const buildOrderPath = (tableNumber: number) =>
+    buildCafeOrderPath(cafe?.slug, tableNumber);
+  const buildOrderUrl = (tableNumber: number) =>
+    buildCafeOrderUrl(publicAppUrl, cafe?.slug, tableNumber);
 
   const getQrDataUrl = (tableNumber: number): string | null => {
     const sourceCanvas = document.getElementById(
@@ -176,6 +167,10 @@ export default function AdminTablesPage() {
 
   const handleCopyUrl = async (table: AdminCafeTable) => {
     const url = buildOrderUrl(table.tableNumber);
+    if (!url) {
+      toast.error('Set NEXT_PUBLIC_APP_URL and load café details before generating customer links.');
+      return;
+    }
     try {
       await navigator.clipboard.writeText(url);
       setCopiedId(table.id);
@@ -189,6 +184,10 @@ export default function AdminTablesPage() {
   };
 
   const handleDownloadQr = (table: AdminCafeTable) => {
+    if (!buildOrderUrl(table.tableNumber)) {
+      toast.error('Set NEXT_PUBLIC_APP_URL and load café details before generating customer QR codes.');
+      return;
+    }
     const dataUrl = getQrDataUrl(table.tableNumber);
     if (!dataUrl) {
       toast.error('QR code is still rendering. Please try again.');
@@ -202,6 +201,10 @@ export default function AdminTablesPage() {
   };
 
   const openPrintWindow = (items: AdminCafeTable[]) => {
+    if (!cafe?.slug || !publicAppUrl || items.some((table) => !buildOrderUrl(table.tableNumber))) {
+      toast.error('Set NEXT_PUBLIC_APP_URL and load café details before printing customer QR codes.');
+      return;
+    }
     const cardsHtml = items
       .map((table) => {
         const canvas = document.getElementById(
@@ -527,10 +530,10 @@ export default function AdminTablesPage() {
             <Coffee className="w-4 h-4" />
           </div>
           <p className="font-heading font-bold text-lg text-foreground truncate">
-            {cafe?.name || 'Nth Cup Caffee'}
+            {cafe?.name || 'Loading café…'}
           </p>
           <p className="text-[11px] font-mono text-muted-foreground truncate">
-            {cafe?.slug || 'nth-cup-demo'}
+            {cafe?.slug || 'Café identifier unavailable'}
           </p>
         </div>
 
@@ -545,10 +548,18 @@ export default function AdminTablesPage() {
             Pre-fills Checkout
           </p>
           <p className="text-[11px] font-mono text-muted-foreground truncate">
-            /?cafeSlug={cafe?.slug || 'nth-cup-demo'}&amp;table=1
+            {cafe?.slug ? `/?cafeSlug=${encodeURIComponent(cafe.slug)}&table=1` : 'Café identifier unavailable'}
           </p>
         </div>
       </div>
+
+      {(!publicAppUrl || !cafe?.slug) && !isLoading && !error && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm text-foreground">
+          {!publicAppUrl
+            ? 'Customer QR codes are unavailable. Configure NEXT_PUBLIC_APP_URL with the permanent public production URL in Vercel, then redeploy.'
+            : 'Customer QR codes are unavailable because this café identifier could not be loaded. Retry loading the café tables.'}
+        </div>
+      )}
 
       {/* Suggested tables found in past orders */}
       {suggestedNumbers.length > 0 && (
@@ -711,29 +722,37 @@ export default function AdminTablesPage() {
                 {/* QR Showcase */}
                 <div className="p-5 flex-1 flex flex-col items-center justify-center gap-4">
                   <div className="bg-white p-3.5 rounded-2xl border border-amber-900/10 shadow-sm group-hover:scale-[1.02] transition-transform">
-                    <QRCodeCanvas
-                      id={`qr-canvas-${table.tableNumber}`}
-                      value={orderUrl}
-                      size={168}
-                      level="M"
-                      includeMargin
-                      fgColor="#24150e"
-                      bgColor="#ffffff"
-                    />
+                    {orderUrl ? (
+                      <QRCodeCanvas
+                        id={`qr-canvas-${table.tableNumber}`}
+                        value={orderUrl}
+                        size={168}
+                        level="M"
+                        includeMargin
+                        fgColor="#24150e"
+                        bgColor="#ffffff"
+                      />
+                    ) : (
+                      <div className="w-[168px] h-[168px] flex items-center justify-center text-center text-xs text-muted-foreground">
+                        Configure public URL and café details to generate QR
+                      </div>
+                    )}
                   </div>
 
                   <div className="w-full flex items-center justify-between gap-2 bg-muted/60 border border-border/50 rounded-xl px-3 py-1.5">
                     <span className="font-mono text-[11px] text-muted-foreground truncate">
-                      {orderPath}
+                      {orderUrl || orderPath || 'Customer link unavailable'}
                     </span>
-                    <Link
-                      href={orderPath}
-                      target="_blank"
-                      title="Test ordering link"
-                      className="text-muted-foreground hover:text-primary shrink-0"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </Link>
+                    {orderUrl && (
+                      <Link
+                        href={orderUrl}
+                        target="_blank"
+                        title="Test ordering link"
+                        className="text-muted-foreground hover:text-primary shrink-0"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
                   </div>
                 </div>
 
@@ -742,6 +761,7 @@ export default function AdminTablesPage() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={!orderUrl}
                     onClick={() => handleCopyUrl(table)}
                     className="rounded-xl text-xs gap-1.5 font-medium"
                   >
@@ -761,6 +781,7 @@ export default function AdminTablesPage() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={!orderUrl}
                     onClick={() => handleDownloadQr(table)}
                     className="rounded-xl text-xs gap-1.5 font-medium"
                   >
@@ -770,6 +791,7 @@ export default function AdminTablesPage() {
 
                   <Button
                     size="sm"
+                    disabled={!orderUrl}
                     onClick={() => openPrintWindow([table])}
                     className="rounded-xl text-xs gap-1.5 font-medium"
                   >

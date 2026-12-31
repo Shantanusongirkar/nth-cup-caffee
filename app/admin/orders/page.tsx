@@ -324,6 +324,25 @@ export default function AdminOrdersPage() {
     }
   };
 
+  const handleVerifyUpiIntent = async (order: ServerOrder) => {
+    if (!window.confirm(`Confirm that ${formatPaiseToRupees(order.totalInPaise)} was actually credited for ${order.upiIntentTxnId}?`)) return;
+    setUpdatingOrderId(order.id);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}/verify-upi`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Could not verify UPI payment.');
+      setOrders((prev) => prev.map((item) => item.id === order.id
+        ? { ...item, paymentStatus: 'PAID', upiIntentVerifiedAt: new Date().toISOString() }
+        : item));
+      toast.success('UPI payment marked paid after staff verification. Accept the order when ready.');
+      fetchOrders(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not verify UPI payment.');
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
   // CHANGED (6/7): two new functions
   const handleRangeChange = (next: DateRange) => {
     if (next === range) return;
@@ -1003,19 +1022,54 @@ export default function AdminOrdersPage() {
                     </div>
                   </div>
 
+                  <p className="text-[11px] text-muted-foreground">
+                    Method: {order.paymentMethod === 'UPI_INTENT'
+                      ? 'Google Pay / UPI intent'
+                      : order.paymentMethod === 'PAYU'
+                        ? 'PayU'
+                        : order.paymentMethod === 'UPI'
+                          ? 'Razorpay UPI'
+                          : order.paymentMethod ?? 'Cash'}
+                  </p>
+
+                  {order.paymentMethod === 'UPI_INTENT' && (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-1.5 text-xs">
+                      <p className="font-semibold text-foreground">Manual UPI verification</p>
+                      <p className="text-muted-foreground">Expected credit: {formatPaiseToRupees(order.totalInPaise)}</p>
+                      <p className="font-mono break-all text-foreground">Ref: {order.upiIntentTxnId || 'Unavailable'}</p>
+                      {order.paymentStatus === 'UNPAID' ? (
+                        <p className="text-muted-foreground">Check the merchant bank/Google Pay transaction history. Do not rely on the customer’s app screen or screenshot.</p>
+                      ) : (
+                        <p className="text-emerald-700 dark:text-emerald-300">Verified by staff{order.upiIntentVerifiedAt ? ` at ${new Date(order.upiIntentVerifiedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}` : ''}.</p>
+                      )}
+                    </div>
+                  )}
+
                   {/* ── Action Buttons based on order workflow ── */}
                   <div className="grid grid-cols-2 gap-2">
                     {order.status === 'PENDING' && (
                       <>
-                        <Button
-                          size="sm"
-                          disabled={isUpdating}
-                          onClick={() => handleStatusUpdate(order.id, 'CONFIRMED')}
-                          className="w-full rounded-xl text-xs font-bold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md shadow-primary/20 h-9 transition-all active:scale-[0.98]"
-                        >
-                          <Coffee className="w-3.5 h-3.5" />
-                          <span>Accept & Brew</span>
-                        </Button>
+                        {order.paymentMethod === 'UPI_INTENT' && order.paymentStatus !== 'PAID' ? (
+                          <Button
+                            size="sm"
+                            disabled={isUpdating || !order.upiIntentTxnId}
+                            onClick={() => void handleVerifyUpiIntent(order)}
+                            className="w-full rounded-xl text-xs font-bold gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700 h-9"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{isUpdating ? 'Checking…' : 'Verify bank credit'}</span>
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            disabled={isUpdating}
+                            onClick={() => handleStatusUpdate(order.id, 'CONFIRMED')}
+                            className="w-full rounded-xl text-xs font-bold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md shadow-primary/20 h-9 transition-all active:scale-[0.98]"
+                          >
+                            <Coffee className="w-3.5 h-3.5" />
+                            <span>Accept & Brew</span>
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="outline"

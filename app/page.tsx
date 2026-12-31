@@ -9,7 +9,7 @@ import { MenuGrid } from '@/components/menu-grid';
 import { Coffee, Sparkles } from 'lucide-react';
 
 export default function HomePage() {
-  const { items, isLoading, error, retry } = useMenu();
+  const { items, isLoading, error, retry, cafeName } = useMenu();
   const [selectedCategory, setSelectedCategory] = React.useState<MenuCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = React.useState('');
 
@@ -44,7 +44,7 @@ export default function HomePage() {
         </div>
 
         <h1 className="font-heading font-extrabold text-3xl sm:text-4xl text-foreground tracking-tight">
-          Welcome to <span className="text-primary">Nth Cup Caffee</span>
+          Welcome to <span className="text-primary">{cafeName || 'your café'}</span>
         </h1>
 
         <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">

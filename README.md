@@ -195,12 +195,15 @@ Copy `.env.example` to `.env` and configure:
 | `DATABASE_URL` | PostgreSQL connection string (e.g. Neon) |
 | `NEXTAUTH_SECRET` | Secret for NextAuth session encryption |
 | `NEXTAUTH_URL` | App base URL (`http://localhost:3000` for dev) |
+| `NEXT_PUBLIC_APP_URL` | Permanent public app origin used in customer QR links; set the production domain in Vercel, not a deployment preview URL |
 | `RAZORPAY_KEY_ID` | Razorpay API key (test or live) |
 | `RAZORPAY_KEY_SECRET` | Razorpay API secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook signature secret (Dashboard → Settings → Webhooks). Required for UPI QR confirmation |
 | `UPI_QR_TTL_SECONDS` | Visible UPI QR countdown in seconds (default `300`) |
 | `ENABLE_DEV_PAYMENT_SIMULATOR` | Dev-only mock QR + payment simulator (`true` only for local dev) |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob token (required for admin image uploads) |
+| `UPI_VPA` | Merchant UPI ID for UPI intent links; server-side configuration, not a payment verification credential |
+| `UPI_PAYEE_NAME` | Merchant name shown by compatible UPI apps |
 
 ## Available Scripts
 

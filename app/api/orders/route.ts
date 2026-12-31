@@ -9,6 +9,14 @@ import { createRazorpayOrder, isRazorpayConfigured } from "@/lib/payments/razorp
 import { startOfTodayIST } from "@/lib/dates";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { calculateOrderTotals } from "@/lib/money";
+import { randomUUID } from "node:crypto";
+import {
+  buildUpiIntentUrl,
+  createUpiIntentTransactionReference,
+  getUpiIntentConfig,
+  fingerprintUpiIntentRequest,
+  UPI_INTENT_INITIAL_ORDER_STATE,
+} from "@/lib/payments/upi-intent";
 
 export const runtime = "nodejs";
 
@@ -66,8 +74,17 @@ export async function POST(request: Request) {
       );
     }
 
+    const upiIntentConfig = parsed.data.paymentMethod === "UPI_INTENT" ? getUpiIntentConfig() : null;
+    if (parsed.data.paymentMethod === "UPI_INTENT" && !upiIntentConfig) {
+      return Response.json(
+        { error: "UPI_INTENT_NOT_CONFIGURED", message: "Google Pay / UPI intent is not configured on the server." },
+        { status: 503 }
+      );
+    }
+    const requestFingerprint = fingerprintUpiIntentRequest(parsed.data);
+
     const prisma = getPrisma();
-    const order = await prisma.$transaction(async (tx) => {
+    const orderResult = await prisma.$transaction(async (tx) => {
       const cafe = await tx.cafe.findUnique({
         where: { slug: parsed.data.cafeSlug },
         select: { id: true, name: true, phone: true, taxRate: true },
@@ -75,6 +92,23 @@ export async function POST(request: Request) {
 
       if (!cafe) {
         throw new ApiError(404, `Cafe '${parsed.data.cafeSlug}' not found.`);
+      }
+
+      if (parsed.data.paymentMethod === "UPI_INTENT" && parsed.data.idempotencyKey) {
+        const existing = await tx.order.findUnique({
+          where: { idempotencyKey: parsed.data.idempotencyKey },
+          include: {
+            cafe: { select: { phone: true, taxRate: true } },
+            customer: { select: { id: true, name: true, phone: true, email: true } },
+            items: { select: { id: true, productId: true, productName: true, unitPriceInPaise: true, quantity: true } },
+          },
+        });
+        if (existing) {
+          if (existing.cafeId !== cafe.id || existing.requestFingerprint !== requestFingerprint) {
+            throw new ApiError(409, "This payment request key was already used for a different order.");
+          }
+          return { order: existing, reused: true };
+        }
       }
 
       // --- Order type: dine-in needs a table; parcel never stores one ---
@@ -168,12 +202,26 @@ export async function POST(request: Request) {
           });
 
       // Create Order with OrderItems
+      const orderId = parsed.data.paymentMethod === "UPI_INTENT" ? randomUUID() : undefined;
       const createdOrder = await tx.order.create({
         data: {
+          ...(orderId ? { id: orderId } : {}),
           cafeId: cafe.id,
           customerId: customer.id,
-          status: "PENDING",
+          status: parsed.data.paymentMethod === "UPI_INTENT"
+            ? UPI_INTENT_INITIAL_ORDER_STATE.status
+            : "PENDING",
           paymentMethod: parsed.data.paymentMethod,
+          paymentStatus: parsed.data.paymentMethod === "UPI_INTENT"
+            ? UPI_INTENT_INITIAL_ORDER_STATE.paymentStatus
+            : "UNPAID",
+          ...(parsed.data.paymentMethod === "UPI_INTENT"
+            ? {
+                idempotencyKey: parsed.data.idempotencyKey,
+                requestFingerprint,
+                upiIntentTxnId: createUpiIntentTransactionReference(orderId!),
+              }
+            : {}),
           orderType,
           tableNumber,
           notes: parsed.data.notes,
@@ -197,8 +245,9 @@ export async function POST(request: Request) {
         },
       });
 
-      return createdOrder;
+      return { order: createdOrder, reused: false };
     });
+    const order = orderResult.order;
 
     // Try to create a Razorpay order for online payment. This must never block
     // or fail order creation: if it fails (or Razorpay is unconfigured) the
@@ -236,14 +285,33 @@ export async function POST(request: Request) {
       }
     }
 
+    const orderReference = formatOrderReference(order.id);
+    const upiIntent = order.paymentMethod === "UPI_INTENT" &&
+      order.paymentStatus === "UNPAID" &&
+      order.status !== "CANCELLED" &&
+      upiIntentConfig &&
+      order.upiIntentTxnId
+      ? {
+          url: buildUpiIntentUrl({
+            config: upiIntentConfig,
+            amountInPaise: order.totalInPaise,
+            orderReference,
+            transactionReference: order.upiIntentTxnId,
+          }),
+          vpa: upiIntentConfig.vpa,
+          transactionReference: order.upiIntentTxnId,
+        }
+      : undefined;
+
     const orderResponse = {
       ...order,
       razorpayOrderId: payment.orderId ?? order.razorpayOrderId,
-      orderReference: formatOrderReference(order.id),
+      orderReference,
       payment,
+      ...(upiIntent ? { upiIntent } : {}),
     };
 
-    return Response.json({ order: orderResponse }, { status: 201 });
+    return Response.json({ order: orderResponse }, { status: orderResult.reused ? 200 : 201 });
   } catch (error) {
     if (error instanceof ApiError) {
       return Response.json(

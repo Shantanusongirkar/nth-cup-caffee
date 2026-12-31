@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/require-role';
 import { getPrisma } from '@/lib/prisma';
+import { isCollectedRevenueOrder } from '@/lib/payment-security';
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminSession({ requireRole: 'OWNER' });
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
       include: {
         _count: { select: { orders: true } },
         orders: {
-          select: { totalInPaise: true, createdAt: true },
+          select: { totalInPaise: true, createdAt: true, status: true, paymentStatus: true },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -68,7 +69,10 @@ export async function GET(req: NextRequest) {
         .then((rows) => new Set(rows.map((r) => r.phone as string)));
 
   const rows = customers.map((c) => {
-    const lifetimeSpendInPaise = c.orders.reduce((s, o) => s + o.totalInPaise, 0);
+    const lifetimeSpendInPaise = c.orders.reduce(
+      (s, o) => s + (isCollectedRevenueOrder(o) ? o.totalInPaise : 0),
+      0
+    );
     const lastOrderAt = c.orders[0]?.createdAt?.toISOString() ?? null;
     return {
       id: c.id,

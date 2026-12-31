@@ -83,6 +83,16 @@ export async function PATCH(
     if (parsed.data.paymentReceived && existingOrder.status !== "CONFIRMED") {
       return Response.json({ error: "INVALID_ORDER_STATE", message: "Confirm the order before recording cash receipt." }, { status: 409 });
     }
+    if (
+      existingOrder.paymentMethod === "UPI_INTENT" &&
+      existingOrder.paymentStatus !== "PAID" &&
+      (parsed.data.status === "CONFIRMED" || parsed.data.status === "COMPLETED")
+    ) {
+      return Response.json(
+        { error: "PAYMENT_VERIFICATION_REQUIRED", message: "Verify the actual UPI credit before accepting this order." },
+        { status: 409 }
+      );
+    }
     const paymentStatus = parsed.data.paymentReceived ? "PAID" as const : existingOrder.paymentStatus;
     if (parsed.data.status === "COMPLETED" && paymentStatus !== "PAID") {
       return Response.json({ error: "PAYMENT_REQUIRED", message: "Only paid orders can be completed." }, { status: 409 });

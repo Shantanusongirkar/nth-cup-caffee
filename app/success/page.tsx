@@ -61,6 +61,8 @@ interface PayuStatusResponse {
 
 function getPaidLabel(paymentMethod?: ServerOrder['paymentMethod']): string {
   if (paymentMethod === 'PAYU') return 'Paid via PayU';
+  if (paymentMethod === 'UPI_INTENT') return 'UPI payment verified by staff';
+  if (paymentMethod === 'UPI') return 'Paid via Razorpay UPI';
   if (paymentMethod === 'CARD') return 'Paid via Card';
   return 'Paid via UPI';
 }
