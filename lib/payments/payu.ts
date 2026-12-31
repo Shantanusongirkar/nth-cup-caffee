@@ -66,7 +66,24 @@ export function getPayuConfig(): PayuConfig {
 /** Returns true when required PayU credentials and URLs are configured. */
 export function isPayuConfigured(): boolean {
   const cfg = getPayuConfig();
-  return Boolean(cfg.key && cfg.salt && cfg.baseUrl && cfg.appUrl);
+  if (!cfg.key || !cfg.salt || !cfg.baseUrl || !cfg.appUrl) return false;
+
+  // Defaults keep local development convenient, but must never silently send
+  // a production checkout to localhost or PayU's test gateway.
+  if (process.env.NODE_ENV === "production") {
+    const explicitAppUrl = process.env.APP_URL?.trim() || process.env.NEXTAUTH_URL?.trim();
+    const explicitBaseUrl = process.env.PAYU_BASE_URL?.trim();
+    if (!explicitAppUrl || !explicitBaseUrl) return false;
+    try {
+      if (new URL(cfg.appUrl).protocol !== "https:" || new URL(cfg.baseUrl).protocol !== "https:") {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /** Generates a unique alphanumeric PayU txnid (<= 25 chars). */
