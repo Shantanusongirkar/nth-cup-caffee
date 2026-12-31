@@ -1,5 +1,6 @@
 import { getPrisma } from "@/lib/prisma";
 import { MenuItem, MenuCategory } from "@/types";
+import { hasFeature } from "@/lib/entitlements";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
     const prisma = getPrisma();
     const cafe = await prisma.cafe.findUnique({
       where: { slug: cafeSlug },
-      select: { id: true, name: true, taxRate: true, phone: true },
+      select: { id: true, name: true, taxRate: true, phone: true, planTier: true },
     });
 
     if (!cafe) {
@@ -33,22 +34,36 @@ export async function GET(request: Request) {
         imageUrl: true,
         category: true,
         isAvailable: true,
+        isVeg: true,
+        calories: true,
+        allergens: true,
+        badge: true,
       },
       orderBy: [{ category: "asc" }, { name: "asc" }],
     });
+
+    const showBadges = hasFeature(cafe.planTier, "badges");
+    const showNutrition = hasFeature(cafe.planTier, "nutrition");
 
     const items: MenuItem[] = products.map((product) => ({
       id: product.sku,
       name: product.name,
       description: product.description,
-        price: product.priceInPaise / 100,
-        priceInPaise: product.priceInPaise,
+      price: product.priceInPaise / 100,
+      priceInPaise: product.priceInPaise,
       image: product.imageUrl ?? undefined,
       category: product.category as MenuCategory,
       available: product.isAvailable,
+      badge: showBadges ? product.badge : null,
+      isVeg: showNutrition ? product.isVeg : null,
+      calories: showNutrition ? product.calories : null,
+      allergens: showNutrition ? product.allergens : [],
     }));
 
-    return Response.json({ items, cafeName: cafe.name, cafeSlug, taxRate: cafe.taxRate, phone: cafe.phone }, { status: 200 });
+    return Response.json(
+      { items, cafeName: cafe.name, cafeSlug, taxRate: cafe.taxRate, phone: cafe.phone },
+      { status: 200 }
+    );
   } catch (error) {
     console.error("Failed to fetch menu items:", error);
     return Response.json(

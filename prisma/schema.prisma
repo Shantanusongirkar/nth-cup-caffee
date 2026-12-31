@@ -66,6 +66,10 @@ model Product {
   imageUrl     String?
   category     String
   isAvailable  Boolean     @default(true)
+  isVeg     Boolean?
+  calories  Int?
+  allergens String[]   @default([])
+  badge     MenuBadge?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   orderItems   OrderItem[]
@@ -193,4 +197,9 @@ enum OrderType {
 enum PlanTier {
   BASIC
   PREMIUM
+}
+enum MenuBadge {
+  BESTSELLER
+  MUST_TRY
+  NEW
 }

@@ -2,13 +2,14 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { AdminProduct, AdminProductStats, MenuCategory } from '@/types';
+import { AdminProduct, AdminProductStats, MenuCategory, MenuBadge } from '@/types';
 import { formatPaiseToRupees } from '@/utils/whatsapp';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from '@/components/ui/sheet';
+import { UpgradeCard } from '@/components/premium-lock';
 import {
   Plus,
   Pencil,
@@ -47,6 +48,10 @@ interface ProductForm {
   imageUrl: string;
   category: MenuCategory;
   isAvailable: boolean;
+  isVeg: '' | 'VEG' | 'NONVEG';
+  calories: string;
+  allergens: string;
+  badge: '' | MenuBadge;
 }
 
 const EMPTY_FORM: ProductForm = {
@@ -57,6 +62,10 @@ const EMPTY_FORM: ProductForm = {
   imageUrl: '',
   category: 'coffee',
   isAvailable: true,
+  isVeg: '',
+  calories: '',
+  allergens: '',
+  badge: '',
 };
 
 export default function AdminMenuPage() {
@@ -76,6 +85,16 @@ export default function AdminMenuPage() {
     }
     load();
   }, []);
+
+  const [hasExtras, setHasExtras] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isOwner) return;
+    fetch('/api/admin/settings')
+      .then((res) => res.json())
+      .then((data) => setHasExtras(!!data.features?.includes('badges')))
+      .catch(() => {});
+  }, [isOwner]);
 
   const [products, setProducts] = React.useState<AdminProduct[]>([]);
   const [stats, setStats] = React.useState<AdminProductStats>({
@@ -160,6 +179,10 @@ export default function AdminMenuPage() {
       imageUrl: product.imageUrl || '',
       category: product.category as MenuCategory,
       isAvailable: product.isAvailable,
+      isVeg: product.isVeg == null ? '' : product.isVeg ? 'VEG' : 'NONVEG',
+      calories: product.calories?.toString() ?? '',
+      allergens: product.allergens?.join(', ') ?? '',
+      badge: product.badge ?? '',
     });
     setFormErrors([]);
     setSelectedImageFile(null);
@@ -187,6 +210,12 @@ export default function AdminMenuPage() {
       isAvailable: form.isAvailable,
     };
     if (isOwner) payload.priceInPaise = pricePaise;
+    if (hasExtras) {
+      payload.isVeg = form.isVeg === '' ? null : form.isVeg === 'VEG';
+      payload.calories = form.calories === '' ? null : Number(form.calories);
+      payload.allergens = form.allergens.split(',').map((s) => s.trim()).filter(Boolean);
+      payload.badge = form.badge || null;
+    }
     if (form.imageUrl.trim()) {
       payload.imageUrl = form.imageUrl.trim();
     }
@@ -707,6 +736,50 @@ export default function AdminMenuPage() {
                 ))}
               </select>
             </div>
+
+            {hasExtras ? (
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  aria-label="Veg or non-veg"
+                  value={form.isVeg}
+                  onChange={(e) => setForm((f) => ({ ...f, isVeg: e.target.value as ProductForm['isVeg'] }))}
+                  className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
+                >
+                  <option value="">Veg/Non-veg not set</option>
+                  <option value="VEG">Veg</option>
+                  <option value="NONVEG">Non-veg</option>
+                </select>
+                <select
+                  aria-label="Badge"
+                  value={form.badge}
+                  onChange={(e) => setForm((f) => ({ ...f, badge: e.target.value as ProductForm['badge'] }))}
+                  className="rounded-xl border border-border bg-background px-3 py-2 text-xs"
+                >
+                  <option value="">No badge</option>
+                  <option value="BESTSELLER">Bestseller</option>
+                  <option value="MUST_TRY">Must Try</option>
+                  <option value="NEW">New</option>
+                </select>
+                <Input
+                  type="number"
+                  min="0"
+                  max="5000"
+                  step="1"
+                  placeholder="Calories (kcal)"
+                  value={form.calories}
+                  onChange={(e) => setForm((f) => ({ ...f, calories: e.target.value }))}
+                  className="rounded-xl text-xs"
+                />
+                <Input
+                  placeholder="Allergens: milk, nuts"
+                  value={form.allergens}
+                  onChange={(e) => setForm((f) => ({ ...f, allergens: e.target.value }))}
+                  className="rounded-xl text-xs"
+                />
+              </div>
+            ) : (
+              <UpgradeCard />
+            )}
 
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">

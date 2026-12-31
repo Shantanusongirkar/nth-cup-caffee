@@ -1,5 +1,3 @@
-
-
 export interface MenuItem {
   id: string;
   name: string;
@@ -9,9 +7,14 @@ export interface MenuItem {
   image?: string;
   category: MenuCategory;
   available: boolean;
+  isVeg?: boolean | null;
+  calories?: number | null;
+  allergens?: string[];
+  badge?: MenuBadge | null;
 }
 
 export type MenuCategory = 'coffee' | 'tea' | 'snacks' | 'desserts';
+export type MenuBadge = 'BESTSELLER' | 'MUST_TRY' | 'NEW';
 export type PaymentMethod = 'UPI' | 'CARD' | 'CASH' | 'PAYU';
 export type OrderType = 'DINE_IN' | 'PARCEL';
 
@@ -117,6 +120,10 @@ export interface AdminProduct {
   isAvailable: boolean;
   createdAt: string | Date;
   updatedAt: string | Date;
+  isVeg?: boolean | null;
+  calories?: number | null;
+  allergens?: string[];
+  badge?: MenuBadge | null;
   _count?: { orderItems: number };
 }
 
