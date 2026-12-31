@@ -79,6 +79,7 @@ export async function GET(
       where: { id },
       select: {
         id: true,
+        status: true,
         paymentStatus: true,
         totalInPaise: true,
         razorpayQrId: true,
@@ -95,6 +96,22 @@ export async function GET(
 
     const serverNow = new Date();
     const expiresAt = order.qrExpiresAt ? new Date(order.qrExpiresAt) : null;
+
+    if (order.status === "CANCELLED") {
+      if (order.razorpayQrId && !isMockQrId(order.razorpayQrId)) {
+        try {
+          await closeQr(order.razorpayQrId);
+        } catch (error) {
+          console.error(`Failed to close cancelled order QR ${order.id}:`, error);
+        }
+      }
+      return noStore({
+        paymentStatus: order.paymentStatus,
+        qrStatus: "closed" as QrStatus,
+        expiresAt: expiresAt?.toISOString() ?? null,
+        serverNow: serverNow.toISOString(),
+      });
+    }
 
     if (order.paymentStatus === "PAID") {
       return noStore({

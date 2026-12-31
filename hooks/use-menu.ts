@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { MenuItem } from '@/types';
 import { useCartStore } from '@/store/cart-store';
+import { getCafeSlugFromSearch } from '@/lib/cafe-order-url';
 
 interface UseMenuReturn {
   items: MenuItem[];
@@ -10,6 +11,7 @@ interface UseMenuReturn {
   error: string | null;
   retry: () => void;
   cafeSlug: string;
+  cafeName: string;
 }
 
 /**
@@ -21,6 +23,7 @@ export function useMenu(): UseMenuReturn {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [cafeSlug, setCafeSlug] = useState('');
+  const [cafeName, setCafeName] = useState('');
   const setCafeContext = useCartStore((state) => state.setCafeContext);
 
   useEffect(() => {
@@ -30,8 +33,7 @@ export function useMenu(): UseMenuReturn {
       try {
         setIsLoading(true);
         setError(null);
-        const params = new URLSearchParams(window.location.search);
-        const slug = params.get('cafe') || params.get('cafeSlug') || '';
+        const slug = getCafeSlugFromSearch(window.location.search);
         if (!slug) throw new Error('This menu link is missing its café identifier. Please scan the café QR code again.');
         setCafeSlug(slug);
         const response = await fetch(`/api/menu?cafeSlug=${encodeURIComponent(slug)}`, { cache: 'no-store' });
@@ -42,6 +44,7 @@ export function useMenu(): UseMenuReturn {
         setCafeContext(slug, Number.isInteger(json.taxRate) ? json.taxRate : 0, data);
         if (!cancelled) {
           setItems(data);
+          setCafeName(typeof json.cafeName === 'string' ? json.cafeName : '');
         }
       } catch (err) {
         if (!cancelled) {
@@ -62,5 +65,5 @@ export function useMenu(): UseMenuReturn {
   }, [attempt, setCafeContext]);
 
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  return { items, isLoading, error, retry, cafeSlug };
+  return { items, isLoading, error, retry, cafeSlug, cafeName };
 }

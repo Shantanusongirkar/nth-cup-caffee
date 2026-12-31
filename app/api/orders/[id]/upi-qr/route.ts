@@ -11,6 +11,7 @@ import {
   isDevMockEnabled,
 } from "@/lib/payments/dev-mock";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
+import { canIssueRazorpayQr } from "@/lib/payment-security";
 
 export const runtime = "nodejs";
 
@@ -104,6 +105,7 @@ export async function POST(
         cafeId: true,
         paymentMethod: true,
         paymentStatus: true,
+        status: true,
         totalInPaise: true,
         razorpayQrId: true,
         qrExpiresAt: true,
@@ -121,6 +123,18 @@ export async function POST(
     if (order.paymentStatus === "PAID") {
       return Response.json(
         { error: "ALREADY_PAID", paymentStatus: "PAID" },
+        { status: 409 }
+      );
+    }
+
+    if (!canIssueRazorpayQr(order)) {
+      return Response.json(
+        {
+          error: order.status === "CANCELLED" ? "ORDER_CANCELLED" : "PAYMENT_METHOD_UNSUPPORTED",
+          message: order.status === "CANCELLED"
+            ? "Cancelled orders cannot start a new payment."
+            : "This payment method cannot be changed through Razorpay QR.",
+        },
         { status: 409 }
       );
     }

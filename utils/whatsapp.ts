@@ -47,7 +47,11 @@ export function generateWhatsAppMessageFromOrder(order: ServerOrder): string {
       order.paymentStatus === "PAID"
         ? order.paymentMethod === "PAYU"
           ? "Paid via PayU ✅"
-          : "Paid via UPI ✅"
+          : order.paymentMethod === "UPI_INTENT"
+            ? "Paid via UPI (staff verified) ✅"
+            : order.paymentMethod === "UPI"
+              ? "Paid via Razorpay UPI ✅"
+              : "Paid ✅"
         : "Pay at counter"
     }`
   );

@@ -15,6 +15,7 @@ import { normalizePhone } from '@/lib/phone';
 import { Sparkles, Send, Loader2, Mail, Phone, MapPin, User, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { UpiPaymentPanel } from '@/components/upi-payment-panel';
+import { UpiIntentPaymentPanel } from '@/components/upi-intent-payment-panel';
 import {
   loadRazorpayScript,
   openRazorpayCheckout,
@@ -64,7 +65,7 @@ export function CheckoutForm() {
   );
   const handledPayuParamRef = React.useRef(false);
 
-  type PaymentUIOption = 'UPI' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'PAYU' | 'CASH';
+  type PaymentUIOption = 'UPI' | 'UPI_INTENT' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'PAYU' | 'CASH';
 
   const [paymentOption, setPaymentOption] = React.useState<PaymentUIOption>('UPI');
   const phoneRequired = orderType === 'PARCEL' || paymentOption === 'PAYU';
@@ -89,7 +90,7 @@ export function CheckoutForm() {
 
   function toBackendPaymentMethod(
     option: PaymentUIOption
-  ): 'UPI' | 'CARD' | 'CASH' | 'PAYU' {
+  ): 'UPI' | 'UPI_INTENT' | 'CARD' | 'CASH' | 'PAYU' {
     if (option === 'DEBIT_CARD' || option === 'CREDIT_CARD') return 'CARD';
     return option;
   }
@@ -100,6 +101,8 @@ export function CheckoutForm() {
   // payment is confirmed or the customer chooses "pay at counter".
   const [createdOrder, setCreatedOrder] = React.useState<ServerOrder | null>(null);
   const [upiActive, setUpiActive] = React.useState(false);
+  const [upiIntentActive, setUpiIntentActive] = React.useState(false);
+  const intentIdempotencyRef = React.useRef<{ fingerprint: string; key: string } | null>(null);
   const orderFingerprint = React.useMemo(() => JSON.stringify({
     cafeSlug, orderType, tableNumber: tableNumber.trim(), items: items.map(({ item, quantity }) => [item.id, quantity]).sort(),
     customerName: customerName.trim(), phoneNumber: phoneNumber.trim(), email: email.trim(), notes: specialInstructions.trim(),
@@ -109,6 +112,8 @@ export function CheckoutForm() {
     if (createdFingerprint.current !== orderFingerprint) {
       setCreatedOrder(null);
       setUpiActive(false);
+      setUpiIntentActive(false);
+      intentIdempotencyRef.current = null;
     }
   }, [orderFingerprint]);
   const cartTotal = useCartStore((state) => state.getTotal)();
@@ -127,8 +132,15 @@ export function CheckoutForm() {
   }
 
   async function createOrder(
-    method: 'UPI' | 'CARD' | 'CASH'
+    method: 'UPI' | 'UPI_INTENT' | 'CARD' | 'CASH'
   ): Promise<ServerOrder> {
+    let idempotencyKey: string | undefined;
+    if (method === 'UPI_INTENT') {
+      if (intentIdempotencyRef.current?.fingerprint !== orderFingerprint) {
+        intentIdempotencyRef.current = { fingerprint: orderFingerprint, key: crypto.randomUUID() };
+      }
+      idempotencyKey = intentIdempotencyRef.current.key;
+    }
     const payload = {
       cafeSlug,
       orderType,
@@ -144,6 +156,7 @@ export function CheckoutForm() {
       tableNumber: orderType === 'DINE_IN' ? tableNumber.trim() || undefined : undefined,
       notes: specialInstructions.trim() || undefined,
       paymentMethod: method,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     };
 
     // Create the order on the server. Server computes verified prices and saves to Neon.
@@ -388,6 +401,25 @@ export function CheckoutForm() {
         return;
       }
 
+      if (method === 'UPI_INTENT') {
+        const order = createdFingerprint.current === orderFingerprint &&
+          createdOrder?.paymentMethod === 'UPI_INTENT' && createdOrder.upiIntent
+          ? createdOrder
+          : await createOrder('UPI_INTENT');
+        if (order.paymentStatus === 'PAID') {
+          finishPaidOrder(order);
+          return;
+        }
+        if (order.status === 'CANCELLED') {
+          throw new Error('This order was declined. Please review your cart and place a new order.');
+        }
+        if (!order.upiIntent) throw new Error('UPI payment details were not returned by the server.');
+        setCreatedOrder(order);
+        setUpiIntentActive(true);
+        setIsSubmitting(false);
+        return;
+      }
+
       const serverOrder = createdFingerprint.current === orderFingerprint ? reusableOrderFor(createdOrder, method) ?? (await createOrder(method)) : await createOrder(method);
       setCreatedOrder(serverOrder);
 
@@ -459,7 +491,13 @@ export function CheckoutForm() {
 
   return (
     <>
-      {upiActive && createdOrder ? (
+      {upiIntentActive && createdOrder ? (
+        <UpiIntentPaymentPanel
+          key={createdOrder.id}
+          order={createdOrder}
+          onChangeMethod={() => setUpiIntentActive(false)}
+        />
+      ) : upiActive && createdOrder ? (
         <UpiPaymentPanel
           key={createdOrder.id}
           order={createdOrder}
@@ -621,7 +659,8 @@ export function CheckoutForm() {
             <div className="space-y-2">
               {(
                 [
-                  { id: 'UPI', label: 'UPI (Google Pay, PhonePe, Paytm)' },
+                  { id: 'UPI', label: 'UPI QR (Razorpay)' },
+                  { id: 'UPI_INTENT', label: 'Google Pay / UPI' },
                   { id: 'DEBIT_CARD', label: 'Debit Card' },
                   { id: 'CREDIT_CARD', label: 'Credit Card' },
                   { id: 'PAYU', label: 'PayU Hosted Checkout (Cards, UPI, NetBanking)' },
@@ -645,8 +684,9 @@ export function CheckoutForm() {
                     disabled={isSubmitting}
                     className="accent-primary w-4 h-4"
                   />
-                  <span className="text-sm font-medium text-foreground">
-                    {option.id === 'CASH' && orderType === 'PARCEL' ? 'Cash at Counter' : option.label}
+                  <span className="flex flex-col text-sm font-medium text-foreground">
+                    <span>{option.id === 'CASH' && orderType === 'PARCEL' ? 'Cash at Counter' : option.label}</span>
+                    {option.id === 'UPI_INTENT' && <span className="mt-0.5 text-xs font-normal text-muted-foreground">Opens your UPI app with the payment amount prefilled. Your order will be confirmed after payment verification.</span>}
                   </span>
                 </label>
               ))}
@@ -668,6 +708,11 @@ export function CheckoutForm() {
               <>
                 <Send className="w-5 h-5" />
                 <span>Pay {formatPaiseToRupees(cartTotal)} with UPI</span>
+              </>
+            ) : paymentOption === 'UPI_INTENT' ? (
+              <>
+                <Send className="w-5 h-5" />
+                <span>Pay {formatPaiseToRupees(cartTotal)} using UPI</span>
               </>
             ) : paymentOption === 'PAYU' ? (
               <>
